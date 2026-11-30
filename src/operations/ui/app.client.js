@@ -932,7 +932,7 @@ function renderPanel() {
         <section><h3>Datos del cliente</h3><dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>
         <section><h3>Documentos</h3>${documentsHtml(sale)}</section>
         ${supervision.length ? `<section><h3>Supervisión</h3>${actionsHtml(supervision, { mainTitle: "", issueTitle: "Bajas y cancelación" })}</section>` : ""}
-        ${sale.conversation_id ? `<section id="sale-chat-section"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Conversación con el cliente</h3><button class="btn quiet small" data-act="reload-chat">Actualizar</button></div><div id="sale-chat" class="sale-chat"><p class="muted">Cargando conversación…</p></div></section>` : ""}
+        ${sale.conversation_id ? `<section id="sale-chat-section"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Conversación con el cliente</h3><span class="chat-head-actions">${noteButton()}<button class="btn quiet small" data-act="reload-chat">Actualizar</button></span></div><div id="sale-chat" class="sale-chat"><p class="muted">Cargando conversación…</p></div></section>` : ""}
         <section><h3>Historial</h3>${historyHtml(sale)}</section>
       </div>
     </aside>`;
@@ -943,6 +943,23 @@ function renderPanel() {
 }
 
 // Conversación de WhatsApp dentro del expediente (solo lectura), para no entrar a Chatwoot.
+// "Dejar nota interna" (30-nov): en el expediente, Atención a Clientes y Chats de Mia, para todas las áreas menos Observador.
+function noteButton() { return state.me?.can?.note ? `<button class="btn small" data-act="add-note">Dejar nota interna</button>` : ""; }
+function chatScope() {
+  if (state.miaChatId) return { url: `/operations/api/mia-chats/${state.miaChatId}`, reload: () => loadChat(`/operations/api/mia-chats/${state.miaChatId}/conversation`, state.miaChatId) };
+  if (state.caseId) return { url: `/operations/api/cases/${encodeURIComponent(state.caseId)}`, reload: () => loadChat(`/operations/api/cases/${encodeURIComponent(state.caseId)}/conversation`, state.caseId) };
+  if (state.saleId) return { url: `/operations/api/sales/${encodeURIComponent(state.saleId)}`, reload: () => loadSaleChat(state.saleId) };
+  return null;
+}
+async function addNote() {
+  const scope = chatScope();
+  if (!scope) return;
+  const data = await ask({ title: "Dejar nota interna", text: "La nota queda en el chat de Chatwoot como <strong>nota interna</strong>, con tu nombre. El cliente no la ve y Mia no la toma como mensaje. Úsala para dejar lo que el equipo necesita saber de este cliente.", fields: [{ name: "text", label: "Nota", type: "textarea", required: true, placeholder: "Ej. Pidió que le llamen el lunes después de las 10; ya mandó su INE." }], confirm: "Guardar nota" });
+  if (!data || !String(data.text || "").trim()) return;
+  const done = await run(() => api(`${scope.url}/note`, { method: "POST", body: { text: data.text } }), "Nota interna guardada en el chat");
+  if (done) { state.keepChatScroll = null; scope.reload(); }
+}
+
 async function loadSaleChat(saleId) { return loadChat(`/operations/api/sales/${encodeURIComponent(saleId)}/conversation`, saleId); }
 async function loadChat(url, ownerId) {
   const box = document.getElementById("sale-chat");
@@ -1656,7 +1673,7 @@ async function openMiaChat(id) {
           ${buttons.length ? `<div class="actions" style="margin-top:12px">${buttons.join("")}</div>` : ""}
         </section>
         ${(c.profile || []).length ? `<section><h3>Ficha del cliente</h3><dl class="facts">${c.profile.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : ""}
-        <section id="sale-chat-section"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Conversación</h3><button class="btn quiet small" data-act="reload-chat">Actualizar</button></div><div id="sale-chat" class="sale-chat"><p class="muted">Cargando conversación…</p></div></section>
+        <section id="sale-chat-section"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Conversación</h3><span class="chat-head-actions">${noteButton()}<button class="btn quiet small" data-act="reload-chat">Actualizar</button></span></div><div id="sale-chat" class="sale-chat"><p class="muted">Cargando conversación…</p></div></section>
       </div>
     </aside>`;
   document.body.insertAdjacentHTML("beforeend", html);
@@ -2062,7 +2079,7 @@ async function openCase(id) {
           <div><dt>Conversación</dt><dd>${result.links.chatwoot ? `<a href="${esc(result.links.chatwoot)}" target="_blank" rel="noopener">Abrir en Chatwoot</a>` : "Ver abajo"}</dd></div>
           ${result.links.sale ? `<div><dt>Expediente</dt><dd><a href="#" data-open-sale="${esc(result.links.sale)}">${esc(result.links.sale)}</a></dd></div>` : ""}
         </dl></section>
-        ${c.conversation_id ? `<section id="sale-chat-section"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Conversación con el cliente</h3><button class="btn quiet small" data-act="reload-chat">Actualizar</button></div><div id="sale-chat" class="sale-chat"><p class="muted">Cargando conversación…</p></div></section>` : ""}
+        ${c.conversation_id ? `<section id="sale-chat-section"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Conversación con el cliente</h3><span class="chat-head-actions">${noteButton()}<button class="btn quiet small" data-act="reload-chat">Actualizar</button></span></div><div id="sale-chat" class="sale-chat"><p class="muted">Cargando conversación…</p></div></section>` : ""}
         <section><h3>Historial</h3><ol class="timeline">${history}</ol></section>
       </div>
     </aside>`;
@@ -2338,6 +2355,7 @@ document.addEventListener("click", async event => {
   if (target.dataset.act === "mia-toggle") return toggleMia();
   if (target.dataset.act === "close-panel") return closePanel();
   if (target.dataset.act === "close-case") return closeCasePanel();
+  if (target.dataset.act === "add-note") { target.disabled = true; try { await addNote(); } finally { target.disabled = false; } return; }
   if (target.dataset.act === "reload-chat" && state.miaChatId) return loadChat(`/operations/api/mia-chats/${state.miaChatId}/conversation`, state.miaChatId);
   if (target.dataset.act === "reload-chat") return state.caseId ? loadChat(`/operations/api/cases/${encodeURIComponent(state.caseId)}/conversation`, state.caseId) : state.saleId && loadSaleChat(state.saleId);
   if (target.dataset.rate) { target.disabled = true; try { await rateMiaReply(target); } finally { target.disabled = false; } return; }

@@ -1,4 +1,4 @@
-import { toConversationItems } from "./conversation-items.js";
+import { TEAM_NOTE_MAX, teamNoteContent, toConversationItems } from "./conversation-items.js";
 import { interveneConversation, releaseConversation, omitConversation, unomitConversation } from "./mia-intervention.js";
 import { closeSaleInService, returnSaleToMia } from "./customer-service/service-sale.js";
 import { extractContactPhone } from "./sale-factory.js";
@@ -14,7 +14,7 @@ import express from "express";
 import { operationsAppPage } from "./ui/operations-app.js";
 import { publicSale } from "./sale-store.js";
 import { RETURN_TARGETS } from "./workflow-engine.js";
-import { AREAS, ACTION_AREAS, QUEUE_LABELS, areaForQueue, canRequestCall, canRunAction, canSeeSale, hasArea, normalizeAreas, seesAllQueues, visibleQueues } from "./access/areas.js";
+import { AREAS, ACTION_AREAS, QUEUE_LABELS, areaForQueue, canLeaveNote, canRequestCall, canRunAction, canSeeSale, hasArea, normalizeAreas, seesAllQueues, visibleQueues } from "./access/areas.js";
 import { LoginThrottle, REQUEST_HEADER, actorOf, clearSessionCookie, createAuthenticator, requireArea, requireUser, sessionCookie } from "./access/auth.js";
 import { normalizeUsername } from "./access/user-store.js";
 import { CASE_KIND_LABELS, CASE_STATUS_LABELS } from "./customer-service/case-store.js";
@@ -167,6 +167,7 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
         intervene: canInterveneMia(user),
         message: canMessageMia(user),
         mia_phones: canSeeMiaPhones(user),
+        note: canLeaveNote(user),
         admin: hasArea(user, "admin"),
         lab: hasArea(user, "admin") && String(config.appEnv || "").toLowerCase() === "next",
       },
@@ -264,6 +265,32 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
     const sale = visibleSale(req, res);
     if (!sale) return;
     return sendConversation(res, sale.conversation_id, sale.customer?.nombre);
+  });
+  // "Dejar nota interna" (30-nov): queda en Chatwoot como nota privada desde la cuenta de Mia, con el nombre de quien
+  // la escribió. El cliente no la ve y Mia no la toma como mensaje (las notas privadas no cuentan en su conversación).
+  async function leaveNote(req, res, conversationId, scope) {
+    if (!canLeaveNote(req.opsUser)) return res.status(403).json({ error: "Tu usuario solo puede ver (Observador)", code: "forbidden" });
+    const id = Number(conversationId);
+    const text = String(req.body?.text || "").replace(/\r\n/g, "\n").trim();
+    if (!id) return res.status(404).json({ error: "Este expediente no tiene conversación en Chatwoot" });
+    if (!text) return res.status(400).json({ error: "Escribe la nota" });
+    if (text.length > TEAM_NOTE_MAX) return res.status(400).json({ error: "La nota es muy larga (máximo 2,000 caracteres)" });
+    if (!chatwoot?.sendMessage) return res.status(503).json({ error: "Chatwoot no está disponible" });
+    try {
+      await chatwoot.sendMessage(id, teamNoteContent(req.opsUser, text), true);
+      try { await inspectorEvents?.record?.(id, "team_note_added", { text, by: req.opsUser.name || req.opsUser.username, scope }); } catch {}
+      audit?.record?.("ops.team_note", { username: req.opsUser.username, name: req.opsUser.name }, { conversation_id: id, scope, chars: text.length });
+      res.json({ ok: true });
+    } catch (error) { fail(res, error, 502); }
+  }
+  router.post("/operations/api/sales/:id/note", async (req, res) => {
+    const sale = visibleSale(req, res);
+    if (!sale) return;
+    return leaveNote(req, res, sale.conversation_id, "sale");
+  });
+  router.post("/operations/api/mia-chats/:id/note", async (req, res) => {
+    if (!chatAllowed(req.opsUser, req.params.id, canSeeMiaChats)) return res.status(403).json({ error: "Sin acceso", code: "forbidden" });
+    return leaveNote(req, res, req.params.id, "mia_chat");
   });
 
   // ── Chats de Mia (pedido 3-nov): todas las conversaciones de la IA + intervención de Captura ──
@@ -601,6 +628,11 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
     const c = visibleCase(req, res);
     if (!c) return;
     return sendConversation(res, c.conversation_id, c.customer?.nombre);
+  });
+  router.post("/operations/api/cases/:id/note", async (req, res) => {
+    const c = visibleCase(req, res);
+    if (!c) return;
+    return leaveNote(req, res, c.conversation_id, "case");
   });
   router.post("/operations/api/cases/:id/take", async (req, res) => {
     const c = visibleCase(req, res);

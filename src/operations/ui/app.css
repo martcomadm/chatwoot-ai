@@ -538,3 +538,6 @@ dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; mar
 .note-row:not(.unread) .note-main strong { font-weight: 600; }
 @media (max-width: 640px) { .note-row { grid-template-columns: auto 1fr; } .note-row small { grid-column: 2; } }
 
+
+/* 30-nov: "Dejar nota interna" junto a Actualizar */
+.chat-head-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }

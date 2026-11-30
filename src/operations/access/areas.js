@@ -113,3 +113,6 @@ export function canRunAction(user, action) {
 export function areaForQueue(queue) {
   return WORK_AREAS.find(area => area.queue === queue)?.key || null;
 }
+
+// 30-nov: "Dejar nota interna" — cualquier área de trabajo; Observador solo mira.
+export const canLeaveNote = user => (user?.areas || []).some(a => a !== "observador" && AREA_KEYS.includes(a));
