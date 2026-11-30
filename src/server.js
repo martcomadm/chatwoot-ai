@@ -164,7 +164,7 @@ try {
   processor.captureReview = new CaptureReviewRouter({ users: opsUsers, chatwoot, notifier: opsNotifier, file: path.join(config.storage.dataDir, "capture-review-rotation.json") });
   processor.onCustomerServiceMessage = (conversationId, text, sale) => customerService.customerWrote(conversationId, text, { sale });
   // Reactivación de prospectos con plantillas aprobadas (5-nov). Apagada hasta encenderla en Operations.
-  const reactivation = new ReactivationService({ memories, inspectorEvents, templates, chatwoot, settings: opsSettings, miaAgentId: config.chatwoot.agentId, isOpen: now => processor.inSchedule(now) });
+  const reactivation = new ReactivationService({ memories, inspectorEvents, templates, chatwoot, settings: opsSettings, miaAgentId: config.chatwoot.agentId, selfSenders, isOpen: now => processor.inSchedule(now) });
   reactivation.start();
   // Al abrir, Mia retoma uno por uno los chats que escribieron fuera de horario.
   if (followUps) {

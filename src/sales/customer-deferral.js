@@ -56,6 +56,8 @@ const LATER_RE = [
   // 24-nov (#12226, #12121): "el día de mañana me pongo en contacto con ustedes", "el martes en la noche regreso,
   // ahorita ando en citas médicas".
   /\b(?:me pongo|nos ponemos) en contacto\b|\b(?:regreso|vuelvo|estoy de regreso)\b.{0,30}\b(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|noche|tarde|semana)\b|\b(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana)\b.{0,30}\b(?:regreso|vuelvo)\b|\bando en (?:citas?|consultas?|el hospital|estudios|el trabajo|chamba)\b/,
+  // 27 y 28-nov (#12503, #12460): "Les informaré a mis hijos… que ellos decidan", "Deje y le comento, a ver qué me dice él".
+  /\b(?:les?|lo)\s+(?:informare|comentare|dire|platicare|compartire|preguntare|comento|platico|pregunto)\b.{0,40}\b(?:hij[oa]s?|espos[oa]|tio|tia|mama|papa|herman[oa]s?|familia|pareja|marido|el|ella|ellos)\b|\bse\s+(?:los|las|lo|la)\s+(?:compartire|comparto|paso|pasare)\b|\bque\s+(?:ellos|ellas|el|ella)\s+decidan?\b|\b(?:dej[ae]|deje)\s+y\s+(?:le|les|lo)\s+(?:comento|platico|pregunto)\b|\b(?:a\s+)?ver\s+(?:k|q|que)\s+(?:me\s+)?(?:dice|opina|dicen|opinan)\b/,
   /\bquedamos? pendientes?\b|\bquedo pendiente\b(?!.{0,15}\b(?:de|del)\s+(?:su|tu|mi)\b)/,
   /\b(?:todavia|aun|por el momento|de momento|ahorita)\s+no\s+lo\s+(?:ocupo|necesito|requiero)\b/,
   /\b(?:te|le|les) (?:mando|escribo|envio) (?:un )?(?:mensaje|msj)? ?mas tarde\b|\bmas tarde (?:te|le|les) (?:escribo|mando|aviso)\b|\bte puedo mandar mensaje mas tarde\b/,
@@ -92,8 +94,8 @@ const LATER_RE = [
 // "Ahorita no estoy trabajando", "Por el momento no cuento con IMSS": responden una pregunta, no posponen.
 const ANSWERS_STATE_RE = /^(?:por el momento|de momento|por ahora|ahorita|en este momento|por lo pronto)\s+no\s+(?:estoy|tengo|cuento|trabajo|cotizo|soy|me dan)\b/;
 
-const THANKS_RE = /\b(?:gracias|grasias|graciaz|todo bien|igualmente|saludos|bendiciones|lindo dia|bonito dia|feliz dia|para ti tambien|para usted tambien|que amable|agradezco|agradecid[oa]|muy amable)\b/;
-const CLOSING_ONLY_RE = /^(?:(?:a|ah|ahh|oh|ok|okay|okey|si|no|ninguna|ninguno|nada|vale|va|bueno|muy bien|todo bien|esta bien|perfecto|listo|de acuerdo|entendido|gracias|grasias|graciaz|muchas gracias|mil gracias|muchisimas gracias|que amable|igualmente|saludos|bendiciones|excelente|por la informacion|por todo|y|bien|buenas noches|buenas tardes|buen dia|buenos dias|bonito dia|feliz dia|que descanse|te agradezco|le agradezco|agradezco|se lo agradezco|te lo agradezco|lo agradezco|les agradezco|pendientes|pendiente|buena tarde|buen dia a usted|muchisimo|mucho|muy amable|muy valiosa (?:tu|su) informacion|muy valiosa|lindo dia|para ti|para usted|tambien|igual)[ ,.!]*)+$/;
+const THANKS_RE = /\b(?:gracias|grasias|graciaz|hasta luego|hasta pronto|bye|adios|todo bien|igualmente|saludos|bendiciones|lindo dia|bonito dia|feliz dia|para ti tambien|para usted tambien|que amable|agradezco|agradecid[oa]|muy amable)\b/;
+const CLOSING_ONLY_RE = /^(?:(?:a|ah|ahh|oh|ok|okay|okey|si|no|ninguna|ninguno|nada|vale|va|bueno|muy bien|todo bien|esta bien|perfecto|listo|de acuerdo|entendido|gracias|grasias|graciaz|muchas gracias|mil gracias|muchisimas gracias|que amable|igualmente|saludos|bendiciones|excelente|por la informacion|por todo|y|bien|buenas noches|buenas tardes|buen dia|buenos dias|bonito dia|feliz dia|que descanse|te agradezco|le agradezco|agradezco|se lo agradezco|te lo agradezco|lo agradezco|les agradezco|pendientes|pendiente|buena tarde|buen dia a usted|muchisimo|mucho|muy amable|muy valiosa (?:tu|su) informacion|muy valiosa|lindo dia|para ti|para usted|tambien|igual|hasta luego|hasta pronto|bye|adios|nos vemos)[ ,.!]*)+$/;
 
 function asksSomething(text) {
   return /[?¿]/.test(String(text || "")) || /\b(?:cuanto|cuando abren|que documentos|cuales|como le hago|donde)\b/.test(norm(text)) && !/\bcuando (?:yo )?(?:pueda|tenga)\b/.test(norm(text));
@@ -176,6 +178,15 @@ const DECLINE_RE = /^(?:no|nop|nel)[ ,.!]*(?:muchas |mil )?gracias\b|^(?:muchas 
 
 // "Disculpe no haré trámite", "No necesito ya el servicio", "No quiero continuar con el trámite" (24-oct).
 const DECLINE_ANY_RE = /\bsi no(?: es posible| se puede| esta bien)?,? (?:ni modo,? )?(?:muchas )?gracias\b|\bno (?:hare|voy a hacer|realizare|voy a realizar) (?:el |ningun )?tramite\b|\bno (?:quiero|deseo|pienso|elijo|voy a) (?:iniciar|empezar|hacer|realizar|elegir)?\s*(?:ningun|algun|el|un) ?tramite\b|\bno elijo\b.{0,25}\btramite\b|\b(?:no|ya no) (?:necesitare|necesito|ocupo|requiero|quiero) (?:ya )?(?:el |del |tu |su )?servicio\b|\bno (?:quiero|deseo|voy a) (?:continuar|seguir) con el tramite\b|^(?:ya|ya lo|ya la)\s+(?:encontre|consegui|tengo otra opcion|contrate)\b/;
+// 27 al 30-nov (#11846, #11073, #12417, #12421, #12496, #12527, #12491): ya contrató en otro lado, "no tiene caso",
+// "ya no me interesa", "no quiero saber más", "olvídalo", "no necesito nada": recibían otra oferta del plan o la
+// invitación de fin de semana a mandar su CURP.
+const STRONG_DECLINE_RE = /\bya\s+(?:adquiri\w*|contrat\w*|compr\w*|saque|lo saque|tengo)\b.{0,25}\b(?:seguro|en otra|con otra|en otro lado|con otros?)\b|\b(?:no|nada de esto|esto no)\s+tiene\s+(?:ningun\s+|nada de\s+)?caso\b|\bcaso perdido\b|\bya no me interesa\b|\bno (?:quiero|deseo) saber (?:mas|nada)\b|\bolvidalo\b|\bno necesito nada\b|\bmejor me espero\b|\bcomo quieres que (?:inicie|empiece|contrate)\b/;
+// Un "no" pelón a "¿iniciamos tu trámite?" o a "¿te llamamos?" (28-nov, #12486: le preguntaron cuatro veces).
+const BARE_NO_RE = /^n[o]+(?:\s+(?:y muchas|gracias|grasias|muchas gracias|mil gracias))?$/;
+const START_OR_CALL_RE = /\b(?:iniciemos|iniciamos|iniciar tu tramite|comenzar con tu tramite|empezar tu tramite|te llame|te marquemos|te marcamos)\b/;
+// "No es para mí, es para un tío / mi mamá" (28-nov, #12420): recibía "¿me cuentas qué es lo que buscas?".
+const THIRD_PARTY_RE = /\bno (?:es|era) para mi\b.{0,15}\b(?:es|era) para (?:mi|mis|un|una)\s+(\w+)/;
 // "No, me equivoqué, perdón" (caso real 24-oct): escribió por error.
 const MISTAKE_RE = /^(?:no[ ,.!]*)?(?:me equivoque|me equivoque de (?:chat|numero|contacto)|fue un error|era para otra persona|no era para ustedes|disculpe? me equivoque|perdon me equivoque)\b/;
 const NOT_FIT_RE = /\bno (?:es|era) (?:lo que|el (?:servicio|plan) que) (?:busco|buscaba|necesito|necesitaba|quiero|queria|ocupo)\b|\bno (?:es|era) (?:para mi|lo mio)\b|\bno me (?:sirve|funciona)\b(?! (?:el|la) (?:plan|horario))/;
@@ -225,7 +236,16 @@ export function deferralDecision(memory = {}, combinedText = "", { resumedAfterH
   if (MISTAKE_RE.test(norm(combinedText).replace(/[,.!]+/g, " ").replace(/\s+/g, " ").replace(/\b(?:perdon|disculpa|disculpe|una disculpa)\b/g, " ").trim()) && !/[?¿]/.test(String(combinedText))) {
     return { reply: "No te preocupes. Si en algún momento necesitas información sobre tu afiliación al IMSS, aquí estoy para ayudarte.", question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", deferral: "mistake" };
   }
-  const declines = (DECLINE_RE.test(norm(combinedText)) || DECLINE_ANY_RE.test(norm(combinedText))) && !/\b(?:pero|te lo|te los|se lo|se los|le mando|te mando|te envio|al rato|en un rato|horas|manana|luego)\b/.test(norm(combinedText));
+  const nv = norm(combinedText).replace(/[.,;:!]+/g, " ").replace(/\s+/g, " ").trim();
+  const sendsLater = /\b(?:te lo|te los|se lo|se los|le mando|te mando|te envio|al rato|en un rato|horas|manana|luego)\b/.test(nv);
+  const declines = ((DECLINE_RE.test(nv) || DECLINE_ANY_RE.test(nv)) && !/\bpero\b/.test(nv) && !sendsLater)
+    || (STRONG_DECLINE_RE.test(nv) && !sendsLater)
+    || (BARE_NO_RE.test(nv) && START_OR_CALL_RE.test(norm(lastReply)));
+  const thirdParty = nv.match(THIRD_PARTY_RE);
+  if (!resumedAfterHours && thirdParty && !/[?¿]/.test(String(combinedText))) {
+    const who = /^(?:tio|tia|mama|papa|hermano|hermana|hijo|hija|esposo|esposa|abuelo|abuela|suegro|suegra|primo|prima|sobrino|sobrina)$/.test(thirdParty[1]) ? `tu ${thirdParty[1].replace("tio", "tío").replace("mama", "mamá").replace("papa", "papá")}` : "tu familiar";
+    return { reply: `Claro, con gusto también le ayudamos a ${who}. Cuando pueda, puede escribirnos a este número, o si prefieres cuéntame qué busca (servicio médico o seguir sumando semanas) y te explico para que se lo compartas.`, question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", deferral: "third_party" };
+  }
   if (!resumedAfterHours && Boolean(memory.ultima_respuesta_agente) && declines && !/[?¿]/.test(String(combinedText))) {
     const name = firstName(memory);
     return { reply: `Entendido${name}, gracias por tu tiempo. Si más adelante te interesa, ${CLOSING_MARK} y con gusto te ayudo.`, question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", deferral: "declined" };

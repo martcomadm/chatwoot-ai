@@ -134,7 +134,8 @@ export function reactivationReplyDecision(memory = {}, text = "") {
     const planName = plan0 === "plan_2" ? "el Plan 2" : plan0 === "plan_1" ? "el Plan 1" : null;
     return { reply: `¡Hola! Soy Mia, la asistente virtual de MARTCOM. Somos una consultoría que te ayuda a darte de alta ante el IMSS para que tengas servicio médico y sigas sumando semanas. Hace unos días platicamos sobre tu afiliación${planName ? ` y ${planName}` : ""}, y te escribí para saber si te quedó alguna duda. ¿Quieres que te explique cómo funciona ${planName || "el Plan 1"}?`, question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", plan: plan0 };
   }
-  const v = norm(text).replace(/[!.,]+$/g, "");
+  // 27-nov (#12338): "Pos si nesito asoria" (pos/pues al inicio; necesito asesoría/ayuda/información) es interés.
+  const v = norm(text).replace(/[!.,]+$/g, "").replace(/^(?:pos|pues|pus|ps)\s+/, "").replace(/^si\s+(?:nesito|necesito|ocupo|quiero)\s+(?:asoria|asesoria|asesoramiento|ayuda|informacion|info)\b.*$/, "si me interesa");
   if (!v || v.length > 60 || /[?¿]/.test(text) || !YES_RE.test(v) || /\bno\b/.test(v)) return null;
   const c = memory.sales_cycle || {};
   const plan = c.selected_plan || c.recommended_plan || (c.explained_plans || []).at(-1) || (c.pitched_plans || []).at(-1) || null;

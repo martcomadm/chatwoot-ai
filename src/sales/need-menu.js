@@ -48,7 +48,7 @@ export function menuChoiceText(lastReply = "", text = "") {
 export function overviewChoiceText(lastReply = "", text = "") {
   if (!/te lo resumo para que elijas|cual te interesa mas, el plan 1/.test(norm(lastReply))) return null;
   const v = norm(text).replace(/[.!,;:]+/g, " ").replace(/\s+/g, " ").trim();
-  const m = v.match(/^(?:(?:el|la|plan|opcion|numero|me interesa|quiero|si|ok|seria)\s+)*(1|2|uno|dos)(?:\s+(?:por favor|porfa|gracias))?$/);
+  const m = v.match(/^(?:(?:el|la|plan|opcion|numero|me interesa|quiero|si|ok|okey|okay|oki|va|vale|sale|bueno|seria)\s+)*(1|2|uno|dos)(?:\s+(?:por favor|porfa|gracias))?$/);
   if (!m) return null;
   const n = { uno: 1, dos: 2 }[m[1]] || Number(m[1]);
   return `Me interesa el Plan ${n}`;

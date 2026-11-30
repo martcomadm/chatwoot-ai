@@ -13,8 +13,8 @@ const mxHour = now => new Date(now.getTime() - MX_OFFSET_MS).getUTCHours();
 const mxDay = now => new Date(now.getTime() - MX_OFFSET_MS).toISOString().slice(0, 10);
 
 export class ReactivationService {
-  constructor({ memories, inspectorEvents, templates, chatwoot, settings, miaAgentId = null, isOpen = () => true, perTick = 25 }) {
-    Object.assign(this, { memories, inspectorEvents, templates, chatwoot, settings, miaAgentId, isOpen, perTick });
+  constructor({ memories, inspectorEvents, templates, chatwoot, settings, miaAgentId = null, selfSenders = null, isOpen = () => true, perTick = 25 }) {
+    Object.assign(this, { memories, inspectorEvents, templates, chatwoot, settings, miaAgentId, selfSenders, isOpen, perTick });
   }
 
   config() { return this.settings?.reactivation?.() || { enabled: false, daily_cap: 100 }; }
@@ -26,6 +26,21 @@ export class ReactivationService {
       if (e.details?.customer_text || e.details?.customer_at) return e.details?.customer_at || e.timestamp;
     }
     return null;
+  }
+
+  async personWorking(id) {
+    if (!this.chatwoot?.getMessages) return false;
+    let list = [];
+    try { const r = await this.chatwoot.getMessages(id); list = Array.isArray(r?.payload) ? r.payload : Array.isArray(r) ? r : []; }
+    catch { return false; }
+    const real = list.filter(m => m && m.private !== true && [0, 1, "incoming", "outgoing"].includes(m.message_type))
+      .sort((a, b) => Number(a.created_at || 0) - Number(b.created_at || 0));
+    let lastCustomer = -1;
+    real.forEach((m, i) => { if (m.message_type === 0 || m.message_type === "incoming") lastCustomer = i; });
+    return real.slice(lastCustomer + 1).some(m => {
+      const own = this.selfSenders?.isOwn ? this.selfSenders.isOwn(m) : Number(m.sender?.id || m.sender_id || 0) === Number(this.miaAgentId ?? -1);
+      return !own && String(m.sender?.type || m.sender_type || "user").toLowerCase() !== "contact";
+    });
   }
 
   sentToday(now = new Date()) {
@@ -72,6 +87,13 @@ export class ReactivationService {
           if (blocked) {
             const memory = this.memories.get(id) || {};
             await this.memories.merge(id, { reactivation: { ...(memory.reactivation || {}), blocked_at: now.toISOString(), blocked_label: blocked } });
+            continue;
+          }
+          // 30-nov (#11761, #12107, #12071): una persona del equipo le escribió después del último mensaje del cliente
+          // (le llamó, le mandó la información o su propia plantilla): el chat lo trabaja esa persona y Mia no le
+          // manda otra plantilla encima.
+          if (await this.personWorking(id)) {
+            await this.inspectorEvents?.record?.(id, "reactivation_skipped", { template: item.template, reason: "person_working" });
             continue;
           }
           const result = await this.templates.sendNamed(id, item.template);

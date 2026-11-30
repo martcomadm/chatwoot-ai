@@ -325,7 +325,8 @@ export function buildOnboardingDecision(memory = {}, combinedText = "") {
     return { reply, question_key: "curp", add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", onboarding_requirement: "curp", priority: true };
   }
   const digits = String(combinedText || "").replace(/\D/g, "");
-  if (!containsRequestedData && key === "nss" && digits.length >= 9 && digits.length <= 12 && !/[a-z]{3,}/i.test(String(combinedText || "").replace(/\bnss\b/gi, ""))) {
+  // 27-nov (#12114): "4179510131 / Este" (10 dígitos y una palabra de relleno) también se revisa.
+  if (!containsRequestedData && key === "nss" && digits.length >= 9 && digits.length <= 12 && !/[a-z]{3,}/i.test(String(combinedText || "").replace(/\b(?:nss|este|ese|es|mi|aqui|numero|n|seguro|social|de)\b/gi, ""))) {
     return { reply: `El NSS tiene 11 dígitos y el que me enviaste tiene ${digits.length}. ¿Me lo confirmas? Si no lo tienes a la mano, dime y lo localizamos con tu CURP.`, question_key: "nss", add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", onboarding_requirement: "nss", priority: true };
   }
   // 17-nov (#11670): mandó tres archivos y a cada uno se le contestó "Ahora compárteme por favor el NSS".

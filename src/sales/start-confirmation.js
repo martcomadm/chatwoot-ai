@@ -57,6 +57,12 @@ export function confirmsStart(text, memory = {}) {
   // información; no dicen que sí. "Sí, gracias" sí acepta.
   const ackThanks = /^(?:ok\w*|oki|okey|esta bien|de acuerdo|entendido|enterad[oa])\s+(?:muchas\s+)?gracias(?:\s+(?:por (?:la|su|tu) (?:informacion|atencion|ayuda)))?$/.test(norm(text).replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim());
   if (ackThanks) return false;
+  const v = norm(text).replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
+  // "ok / una duda" (28-nov, #12508: se le pidió la CURP) todavía tiene una pregunta.
+  if (/\b(?:una|otra|tengo|tengo una|me queda una)\s+(?:duda|pregunta)\b/.test(v)) return false;
+  // "No tengo ninguna… me gustaría empezar con el trámite" (29-nov, #12514: le volvieron a preguntar "¿iniciamos?").
+  const wantsToStart = /\b(?:me gustaria|quisiera|quiero|deseo|me interesa)\s+(?:empezar|iniciar|comenzar|arrancar)(?:\s+(?:con\s+)?(?:el|mi)\s+tramite)?\b/.test(v) && !negatesCommitment(v);
+  if (wantsToStart && agentAskedToStart(memory)) return true;
   return (shortAffirmative(text) || affirmsWithDocuments(text) || genericInterest(text) || curpOnly) && agentAskedToStart(memory);
 }
 

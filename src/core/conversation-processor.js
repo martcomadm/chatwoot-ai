@@ -738,7 +738,7 @@ export class ConversationProcessor {
     }
     // 13-nov: "Deme un momento y le marco" y "si me permites, que sea personal, mejor con un contacto" (#11708,
     // #11719) recibían "Claro, aquí te espero": quieren hablar con alguien.
-    const wantsToTalk = callRequest(combinedText) || /\b(?:le|les|te)\s+(?:marco|llamo)\b/.test(String(combinedText).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+    const wantsToTalk = callRequest(combinedText, base.ultima_respuesta_agente) || /\b(?:le|les|te)\s+(?:marco|llamo)\b/.test(String(combinedText).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
     // "Estoy buscando con recibo timbrados, gracias de cualquier manera" (21-nov, #12004) no es "estoy buscando mi CURP".
     if (patience.shouldPause && !wantsToTalk && !declinesOnboarding(combinedText)) {
       await this.record(conversationId, "conversation_patience_pause", { sensitive_state: patience.state || null, reply: patience.reply });
@@ -752,7 +752,7 @@ export class ConversationProcessor {
     const frustrated = Number(memory.experiencia?.frustration_score || 0) >= 2 || judgment.shouldHandoff;
     const specialized = specializedAdviceHandoff(combinedText, memory);
     const callOffer = acceptsCallOffer(combinedText, base.ultima_respuesta_agente);
-    const wantsCall = Boolean(callOffer) || callRequest(combinedText);
+    const wantsCall = Boolean(callOffer) || callRequest(combinedText, base.ultima_respuesta_agente);
     const wantsHuman = wantsCall || explicitHumanRequest(combinedText) || acceptsAdvisorOffer(combinedText, base.ultima_respuesta_agente);
     // "Ya tengo asesora, es Isela Galicia" / "Ya estoy pagando el plan 2" (casos reales 23 al 25-oct): no es venta.
     if (!wantsCall && !b2b && !memory.sales_cycle?.authorized) {
@@ -949,7 +949,7 @@ export class ConversationProcessor {
     // 12-nov: también cede cuando el cliente pospone, acepta con documentos después o acepta/pide una llamada
     // (la respuesta del equipo con la palabra "mañana" contestó "puedo mandarte la documentación mañana", #11649).
     const teamYields = teamWeak && Boolean(directRequest || featureRejection || deferral || caseDiagnosis || creditDecision || base.sales_cycle?.authorized
-      || detectDeferral(combinedText) || affirmsWithDocuments(combinedText) || acceptsCallOffer(combinedText, base.ultima_respuesta_agente) || callRequest(combinedText)
+      || detectDeferral(combinedText) || affirmsWithDocuments(combinedText) || acceptsCallOffer(combinedText, base.ultima_respuesta_agente) || callRequest(combinedText, base.ultima_respuesta_agente)
       || !asksQuestion);
     const teamMatch = teamRaw && !teamRepeated && !teamYields ? teamRaw : null;
     if (teamRaw && !teamMatch) await this.record(conversationId, "team_answer_skipped", { id: teamRaw.id, phrase: teamRaw.matched_phrase, reason: teamRepeated ? "ya_enviada" : "hay_respuesta_mas_especifica" });
@@ -1131,7 +1131,7 @@ export class ConversationProcessor {
     // no sabe qué sigue y la plática se muere (casos 17-oct). Se agrega el siguiente paso.
     // Nunca después de una despedida: "…cuando decidas, escríbeme y retomamos el trámite. ¿Tienes
     // alguna duda sobre el Plan 1…?" (casos reales 19 y 20-oct).
-    const closingLike = /escr[ií]beme|escr[ií]bame|quedo pendiente|cuando quiera retomar|que tenga (?:un )?(?:buen|excelente|bonito|lindo) d[ií]a|quedo al pendiente|aqu[ií] te espero|aqu[ií] estar[eé]|aqu[ií] quedo|cuando (?:lo tengas|puedas|regreses|est[eé]s list|quieras|decidas|gustes|tengas)|te aviso por aqu[ií]|que tengas (?:un )?(?:buen|excelente|bonito|lindo) d[ií]a|que est[eé]s bien|retom(?:amos|arlo|emos)|t[oó]mate (?:el|tu) tiempo|gracias por (?:tu tiempo|avisar|contarme)/i;
+    const closingLike = /escr[ií]beme|escr[ií]bame|quedo pendiente|cuando quiera retomar|que tenga (?:un )?(?:buen|excelente|bonito|lindo) d[ií]a|quedo al pendiente|aqu[ií] te espero|aqu[ií] estar[eé]|aqu[ií] quedo|cuando (?:lo tengas|puedas|regreses|est[eé]s list|quieras|decidas|gustes|tengas)|te aviso por aqu[ií]|que tengas (?:un )?(?:buen|excelente|bonito|lindo) d[ií]a|que est[eé]s bien|retom(?:amos|arlo|emos)|t[oó]mate (?:el|tu) tiempo|gracias por (?:tu tiempo|su tiempo|avisar|contarme)|que tenga (?:un )?excelente d[ií]a/i;
     const customerClosing = Boolean(detectDeferral(combinedText)) || detectClosing(combinedText, { lastReply: memory.ultima_respuesta_agente || "" });
     const openEnded = ["llm", "llm_repair"].includes(decisionSource) || /^direct:(services|price|location|registered_salary|requirements|process_time|payment_frequency|not_free|identity|website|are_you_imss)$/.test(decisionSource);
     if (openEnded && !customerClosing && !memory.sales_cycle?.authorized && !/[?¿]/.test(decision.reply) && !closingLike.test(decision.reply)) {
@@ -1206,6 +1206,7 @@ export class ConversationProcessor {
     let humanAnswered = false;
     let alreadyAnswered = false;
     let supersededBy = [];
+    let staleBatch = false;
     try {
       const fresh = await this.chatwoot.getMessages(conversationId);
       const recent = Array.isArray(fresh?.payload) ? fresh.payload : Array.isArray(fresh) ? fresh : messagesOf(fresh);
@@ -1219,6 +1220,11 @@ export class ConversationProcessor {
       // (caso real 19-oct: José Lara escribió y en el mismo minuto salió "¡Hola! Soy Mia…").
       const batchAt = Math.max(0, ...recent.filter(m => batchIds.has(String(m.id))).map(m => Number(m.created_at || 0)));
       const sinceIso = batchAt ? new Date(batchAt * 1000).toISOString() : null;
+      // 30-nov (#12426): "Márqueme porfis" (27-nov, se lo decía a una persona) se contestó el 30-nov al retomar la cola.
+      // Un mensaje de hace más de 23 h ya está fuera de la ventana de WhatsApp y de la plática: no se contesta.
+      // (Fechas de hace más de 60 días no son de un chat real en curso: son datos de prueba o importados.)
+      const batchAge = Date.now() / 1000 - batchAt;
+      staleBatch = Boolean(batchAt) && !(snapshot?.forceIds || []).length && batchAge > 23 * 3600 && batchAge < 60 * 24 * 3600;
       humanAnswered = Boolean(sinceIso) && humanRepliedSince({ messages: recent }, sinceIso, this.config.chatwoot.agentId, [], this.selfSenders);
       // Otro turno de Mia ya contestó estos mensajes (caso real 21-oct: dos respuestas seguidas al mismo
       // mensaje, la segunda a algo de hacía una hora). Se compara con la última respuesta guardada.
@@ -1245,6 +1251,11 @@ export class ConversationProcessor {
       await this.record(conversationId, "reply_superseded", { reply: decision.reply, message_ids: messageIds.map(String), newer_ids: supersededBy });
       this.turnLock?.release?.(conversationId, messageIds.map(String));
       this.requeue(conversationId, messageIds.map(String));
+      return;
+    }
+    if (staleBatch) {
+      await this.record(conversationId, "stale_batch_skipped", { reply: decision.reply, message_ids: messageIds.map(String) });
+      await this.memories.markProcessedMany(conversationId, messageIds);
       return;
     }
     if (alreadyAnswered && !humanAnswered) {

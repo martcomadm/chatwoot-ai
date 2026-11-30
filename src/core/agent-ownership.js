@@ -101,6 +101,8 @@ export function existingClient(text = "") {
     || /\b(?:el )?pago acordado\b|\b(?:hoy|manana|ahorita|en un rato|el (?:lunes|martes|miercoles|jueves|viernes|sabado))\s+(?:hare|hago|realizo|realizare|deposito|depositare|transfiero|mando) (?:el|mi) (?:pago|deposito|transferencia)\b|\bya (?:hice|realice|di|mande) (?:el|mi) (?:pago|deposito|transferencia)\b|\b(?:aqui (?:esta|le mando|te mando)|le (?:mando|envio)) (?:el|mi) comprobante\b|\bcomprobante de (?:la )?(?:transferencia|pago|deposito)\b/.test(v)
     // 23-nov (#12218): "Ya estoy contigo en el IMSS" recibió el resumen de los planes y su comprobante en PDF, la
     // pregunta de qué plan le interesa.
+    // 29-nov (#12527): "Pensé que me tenían en cuenta como cliente activo", "con lo que aporto a ustedes" (recibió el Plan 2).
+    || /\bme (?:tenian|tienen|tenia) (?:en cuenta )?(?:como )?(?:cliente|afiliad[oa]|en sus (?:afiliados|clientes))\b|\bcon lo que (?:les |le )?(?:aporto|pago|doy) a ustedes\b/.test(v)
     || /\bya (?:estoy|estamos|soy) (?:contigo|con ustedes|afiliad[oa] con ustedes|cliente de ustedes)\b|(?:^|[^a-z])comprobante\w*.*\.(?:pdf|jpe?g|png)\b/.test(v);
 }
 

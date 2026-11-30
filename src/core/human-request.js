@@ -78,11 +78,14 @@ const CALL_PATTERNS = [
   /\b(?:por medio de|mediante|con)\s+una\s+llamada\b|\b(?:aclarar|resolver|explicar|platicar|ver)\w*\b.{0,40}\b(?:en|por|x)\s+(?:una\s+)?(?:llamada|telefono)\b/,
 ];
 
-export function callRequest(text) {
+export function callRequest(text, lastReply = "") {
   const value = norm(text).replace(/[^a-z0-9n ]+/g, " ").replace(/\s+/g, " ").trim();
   if (!value || /\bno (?:me )?(?:llamen|marquen|quiero llamada)\b/.test(value)) return false;
+  // 27-nov (#12114, #12393): Mia acababa de pedir el NSS y le mandaron 10 dígitos (al NSS le faltaba uno): no es un
+  // teléfono para que le llamen.
+  const asksNss = /\b(?:nss|numero de seguridad social|numero de seguro social)\b/.test(norm(lastReply));
   // 23-nov (#12181): mandó solo su número de 10 dígitos y recibió la oferta del plan. Es para que le llamen.
-  if (/^(?:(?:mi (?:numero|cel|celular|telefono|whatsapp)(?: es)?|marcame al|llamame al|marquen al|al)\s+)?\d{10}$/.test(value.replace(/(\d)\s+(?=\d)/g, "$1"))) return true;
+  if (!asksNss && /^(?:(?:mi (?:numero|cel|celular|telefono|whatsapp)(?: es)?|marcame al|llamame al|marquen al|al)\s+)?\d{10}(?: este| es| ese)?$/.test(value.replace(/(\d)\s+(?=\d)/g, "$1"))) return true;
   return CALL_PATTERNS.some(pattern => pattern.test(value));
 }
 
