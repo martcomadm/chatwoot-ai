@@ -91,7 +91,7 @@ export function detectDirectRequest(text){
   // "Yo marco, ¿a qué número?", "Déjeme su núm. de tel."
   if(/\b(?:yo|nosotros)\s+(?:les\s+|le\s+|te\s+)?(?:marco|llamo|marcamos|llamamos)\b|\b(?:y|ahorita|luego|al rato|en un momento|mas tarde)?\s*(?:le|les|te)\s+(?:marco|llamo|hablo por telefono)\b|\ba que (?:numero|num|telefono|tel)\b.{0,15}\b(?:marco|llamo|hablo|me comunico)\b|\b(?:dejeme|deme|dame|pasame|paseme|me deja|me das|me da)\s+(?:su|un|el|tu)\s+(?:num\w*|tel\w*)\b/.test(v) && !/\bnss\b|\bseguro social\b/.test(v)) return {type:'contact_channels',priority:'high',answerKey:'contact_channels'};
   // "¿Tendré un patrón? ¿Cómo se genera el registro?", "¿Qué figura de afiliación sería?"
-  if(/\btendr(?:e|ia) (?:un |algun )?patron\b|\bfigura de (?:afiliacion|registro|alta)\b|\bcomo (?:es|seria|se genera|se hace|queda|quedaria) (?:el|mi) registro\b|\bcon ?que empresa (?:quedo|quedare|quedaria|me (?:registran|dan de alta))\b|\bbajo que (?:regimen|modalidad|figura)\b/.test(v) && !/\b(?:estaf\w*|fraude)\b/.test(v)) return {type:'company_name',priority:'high',answerKey:'registration_how'};
+  if(/\btendr(?:e|ia) (?:un |algun )?patron\b|\bfigura de (?:afiliacion|registro|alta)\b|\bcomo (?:es|seria|se genera|se hace|queda|quedaria) (?:el|mi) registro\b|\bcon ?que empresa (?:quedo|quedare|quedaria|me (?:registran|dan de alta))\b|\bbajo que (?:regimen|modalidad|figura)\b|\bcon que (?:tipo de )?empresas? (?:afilian|me afilian|dan de alta|me dan de alta|registran|me registran|trabajan)\b/.test(v) && !/\b(?:estaf\w*|fraude)\b/.test(v)) return {type:'company_name',priority:'high',answerKey:'registration_how'};
   if(/\b(?:a\s+)?donde\s+(?:los|les|le|te)\s+(?:contacto|llamo|marco|busco)\b|\baparte de (?:aqui|este (?:chat|medio|whats\w*))\b|\b(?:tienen|tiene|me das|me da|me pasas|cual es)\s+(?:un\s+|su\s+|el\s+)?(?:telefono|numero)\s+(?:para\s+)?(?:llamar|de contacto|fijo|de oficina|donde (?:llamar|marcar))\b/.test(v)) return {type:'contact_channels',priority:'high',answerKey:'contact_channels'};
   // "Que seguridad tengo que no me dan de baja después de pagar?" (quedó con respuesta genérica).
   if(/\b(?:que|cual|cuanta)\s+(?:seguridad|garantia|certeza)\b.{0,50}\b(?:baja|bajas|quiten|cancel\w*|desaparec\w*)\b|\bme\s+(?:van a\s+)?(?:dan|den|daran|quitan|quiten)\s+de\s+baja\b.{0,40}\bpag\w*|\bdespues de pagar\b.{0,40}\bbaja\b/.test(v)) return {type:'drop_guarantee',priority:'high',answerKey:'drop_guarantee'};
@@ -311,8 +311,10 @@ export function detectDirectRequest(text){
   }
   // Preguntas sobre jubilación o pensión: dependen del caso; se responde con honestidad
   // y se ofrece seguir sumando semanas, en vez de un respaldo genérico.
-  const pensionWord=/\b(jubil\w*|pension\w*)\b/.test(v);
-  const pensionAsk=/\b(puedo|podre|podria|voy a poder|me toca|cuando|cuanto|cuantos|que edad|a que edad|requisitos|ya tengo las semanas|me falta|me faltan|tendria que|tengo que)\b/.test(v);
+  // 30-nov (#12561, #12570): "busco la forma para pensarme" (pensionarme), "ustedes ven los trámites para pensionarse".
+  const pv=v.replace(/\bpara pensarme\b/g,'para pensionarme');
+  const pensionWord=/\b(jubil\w*|pension\w*)\b/.test(pv);
+  const pensionAsk=/\b(puedo|podre|podria|voy a poder|me toca|cuando|cuanto|cuantos|que edad|a que edad|requisitos|ya tengo las semanas|me falta|me faltan|tendria que|tengo que|la forma|la manera|tramites?|asesoria)\b/.test(pv);
   if(pensionWord && pensionAsk) return {type:'pension_general',priority:'high',answerKey:'pension_general'};
   // Las preguntas por un plan concreto conservan el contexto del plan.
   // "Ok y por curiosidad el plan 2 cuál sería" (caso real 21-oct: recibió la cobertura del Plan 1).
@@ -347,7 +349,9 @@ export function detectDirectRequest(text){
     if(asksPrice && one!==two) return {type:'services',priority:'high',answerKey:'services',plan:one?'plan_1':'plan_2'};
   }
   if(/\bcuanto (?:seria|es|sale)\s+(?:en|de)\s+(?:tiempo|meses|anos|semanas|pension)\b|\bcuanto tiempo\b/.test(v) && !/\b(precio|costo|cuesta|cobran|mensualidad|pagar|pago)\b/.test(v)) return null;
-  if(/\b(precio|precios|costos|honorarios|cuanto cuesta|que cuesta|cuanto cobra|cuanto cobran|cuanto cobrarian|cuanto cobraria|cuanto me cobrarian|mensualidad|costo|cuota|tarifa|cuanto sale|cuanto es|cuanto vale|cuanto seria|cuanto pagaria|cuanto pago|cuanto (?:tengo|tendria|hay) que (?:aportar|pagar|dar|depositar))\b/.test(v)) return {type:'price',priority:'high',answerKey:'price'};
+  // 30-nov (#12460): "el precio está muy accesible" es un comentario, no una pregunta.
+  const priceComment=/\bprecio (?:esta|es|me parece) (?:muy )?(?:accesible|bueno|barato|justo|bien)\b/.test(v)&&!/\b(?:cuanto|cual)\b/.test(v)&&!/[?¿]/.test(String(text||''));
+  if(!priceComment&&/\b(precio|precios|costos|honorarios|cuanto cuesta|que cuesta|cuanto cobra|cuanto cobran|cuanto cobrarian|cuanto cobraria|cuanto me cobrarian|mensualidad|costo|cuota|tarifa|cuanto sale|cuanto es|cuanto vale|cuanto seria|cuanto pagaria|cuanto pago|cuanto (?:tengo|tendria|hay) que (?:aportar|pagar|dar|depositar))\b/.test(v)) return {type:'price',priority:'high',answerKey:'price'};
   if(/\b(quiero vender|quiero revender|quiero comercializar|quiero distribuir|quiero ofrecer (el|su) servicio|vender las afiliaciones|vender afiliaciones|ser distribuidor|ser proveedor|quiero ser asesor|ser asesor comercial|trabajar como asesor|integrarme como asesor|alianza comercial|trabajar con ustedes vendiendo|comercializar afiliaciones|ofrecer afiliaciones a (mis )?clientes|generar afiliaciones para terceros)\b/.test(v)) return {type:'b2b',priority:'critical',answerKey:'b2b'};
   return null;
 }

@@ -917,9 +917,14 @@ export class ConversationProcessor {
         // Si acaba de posponer o de decir que no, no se le vuelve a ofrecer iniciar (casos reales 24 y 25-oct).
         : (["declined", "later", "no_money", "not_fit", "mistake"].includes(String(base.sales_cycle?.deferral || "")) && /escr[ií]beme|aqu[ií] estar[eé]|cuando quieras/i.test(String(base.ultima_respuesta_agente || ""))
           ? "Gracias, recibí tu archivo. Cuando quieras continuar con tu trámite, escríbeme por aquí y lo revisamos."
-          : discussedPlan(memory)
+          // 1-dic (#12578): solo se ofrece iniciar si ya conoce el plan (se le explicó o lo eligió); si no, se retoma la
+          // pregunta que tenía pendiente (p. ej. "¿hace cuánto dejaste de cotizar…?").
+          : discussedPlan(memory) && ((memory.sales_cycle?.pitched_plans || []).length || memory.sales_cycle?.selected_plan || memory.sales_cycle?.last_plan)
           ? `Gracias, recibí tu archivo. Lo usaremos para tu expediente en cuanto iniciemos tu trámite. ¿Quieres que iniciemos tu trámite con el ${discussedPlan(memory) === "plan_2" ? "Plan 2" : "Plan 1"}?`
-          : "Gracias, recibí tu archivo. Por ahora no puedo revisar archivos por aquí antes de iniciar tu trámite. ¿Me cuentas por mensaje en qué te puedo ayudar?"),
+          : (() => {
+            const pending = (String(base.ultima_respuesta_agente || "").match(/[^.!?¿]*¿[^?]+\?\s*$/) || [])[0]?.trim();
+            return `Gracias, recibí tu archivo. Por ahora no puedo revisar archivos por aquí antes de iniciar tu trámite. ${pending ? `Para orientarte, ${pending.replace(/^(?:Para (?:saber qué opciones tienes|orientarte mejor),\s*)/i, "")}` : "¿Me cuentas por mensaje en qué te puedo ayudar?"}`;
+          })()),
       question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "",
     } : null;
     const medicalNotNeeded = medicalNotNeededDecision(memory, combinedText);

@@ -48,6 +48,9 @@ export function menuChoiceText(lastReply = "", text = "") {
 export function overviewChoiceText(lastReply = "", text = "") {
   if (!/te lo resumo para que elijas|cual te interesa mas, el plan 1/.test(norm(lastReply))) return null;
   const v = norm(text).replace(/[.!,;:]+/g, " ").replace(/\s+/g, " ").trim();
+  // 30-nov (#12540): "el de 1.100" / "el de 1,500" / "el de mil cien" eligen por el precio.
+  const byPrice = v.replace(/[$\s]/g, " ").replace(/\s+/g, " ").match(/^(?:(?:el|la|plan|opcion|me interesa|quiero|si|ok|okey|va|seria)\s+)*(?:el\s+)?de\s+(1[ .,]?100|1[ .,]?500|mil cien|mil quinientos)(?:\s+(?:pesos|mxn|por favor|porfa|gracias))*$/);
+  if (byPrice) return `Me interesa el Plan ${/^1[ .,]?100$|^mil cien$/.test(byPrice[1]) ? 1 : 2}`;
   const m = v.match(/^(?:(?:el|la|plan|opcion|numero|me interesa|quiero|si|ok|okey|okay|oki|va|vale|sale|bueno|seria)\s+)*(1|2|uno|dos)(?:\s+(?:por favor|porfa|gracias))?$/);
   if (!m) return null;
   const n = { uno: 1, dos: 2 }[m[1]] || Number(m[1]);

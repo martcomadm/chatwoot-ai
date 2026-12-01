@@ -223,7 +223,8 @@ export function buildOnboardingDecision(memory = {}, combinedText = "") {
     return { reply, question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", onboarding_status: true };
   }
 
-  const text = norm(combinedText);
+  // 1-dic (#12587): "selo mando", "lo boy a buscar" (faltas comunes) se leen como "se lo mando", "lo voy a buscar".
+  const text = norm(combinedText).replace(/\bse(lo|la|los|las)\b/g, "se $1").replace(/\bboy\b/g, "voy").replace(/\babuscar\b/g, "a buscar").replace(/\ben\.un\b/g, "en un");
   // 11-nov (caso real, cliente con llamada pedida por Captura): "Ya me pidieron la documentación" y "¿quién es la
   // señorita que me está llamando?" recibieron tres veces "compárteme la CURP del titular".
   const lastReply = String(memory.ultima_respuesta_agente || "").trim();
@@ -288,7 +289,7 @@ export function buildOnboardingDecision(memory = {}, combinedText = "") {
     && /\b(?:en (?:un|una|dos|tres|unas?|\d+) (?:rato|ratito|hora|horas|momento|minutos)|en otro momento|al rato|mas tarde|ahorita no|ando fuera|estoy fuera|no estoy en (?:mi )?casa|llegando|cuando llegue|manana|en la noche|en la tarde|luego|despues|ahorita (?:te|se) (?:lo|la|los|las) (?:mando|envio|paso)|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)|(?:proxima|otra|siguiente) semana|voy (?:hoy )?a buscar|hoy (?:voy a )?busco|tengo que buscar|dej\w* (?:lo|la|los|las) busco|(?:lo|la) busco|(?:deme|dame|denme|deja\w*me) (?:un )?(?:tiempo|chance|oportunidad)|(?:yo )?(?:le|te|les) aviso|platicarlo|pensarlo|consultarlo)\b/.test(text)
     // "Más tarde, voy en el transporte", "en otro momento, gracias" (casos reales 27 y 28-oct) también: mensajes cortos.
     && (/\b(?:envio|enviar\w*|mando|mandar\w*|paso|mandare|enviare|pasare|comparto|lo|la|los|las|tengo|busco|llegue|fuera|rato|horas?|papeles|documentos|aviso|busco)\b/.test(text) || text.length <= 60 || Boolean(detectDeferral(combinedText)))
-    && String(memory.ultima_respuesta_agente || "").trim() !== DOCS_LATER_TEXT) {
+    && ![DOCS_LATER_TEXT, "Perfecto, aquí la espero."].includes(String(memory.ultima_respuesta_agente || "").trim())) {
     return { reply: DOCS_LATER_TEXT, question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", onboarding_requirement: memory.operations.onboarding_next || null, priority: true };
   }
   // "¿Qué es NSS?", "¿a cuál se refiere?" (casos reales 21-oct: se repetía la solicitud y luego silencio).
@@ -301,9 +302,16 @@ export function buildOnboardingDecision(memory = {}, combinedText = "") {
   if (docKey && !hasCurpValue(combinedText) && !hasNssValue(combinedText) && /\b(?:que|q|cuales|cual)\s+(?:\w+\s+){0,2}(?:documentos|papeles|requisitos|datos)\b|\b(?:que|q|cuales)\s+(?:ocupas|ocupan|necesitas|necesitan|pides|piden|requieres|requieren)\b/.test(text)) {
     return { reply: `Para tu trámite necesitamos CURP, NSS e INE del titular. Por ahora me falta: ${onboardingLabel(docKey)}. Cuando lo tengas, envíamelo por aquí.`, question_key: docKey === "curp" || docKey === "nss" ? docKey : null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", onboarding_requirement: docKey, priority: true };
   }
+  // 1-dic (#12587): ya se le dijo "aquí la espero" (o que mande sus documentos cuando los tenga) y vuelve a decir que
+  // lo busca o lo manda en un rato: no se le repite la petición.
+  const willSend = /\b(?:te|se|le)\s+(?:la|lo|las|los)\s+(?:envio|mando|paso|comparto)\b|\b(?:la|lo|las|los)\s+voy\s+a\s+buscar\b|\bme\s+(?:puede|puedes|pueden)\s+esperar\b/.test(text);
+  if (willSend && !hasCurpValue(combinedText) && !hasNssValue(combinedText) && !/[?¿]/.test(combinedText)
+    && ["Perfecto, aquí la espero.", DOCS_LATER_TEXT].includes(String(memory.ultima_respuesta_agente || "").trim())) {
+    return { reply: "", question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", onboarding_requirement: memory.operations.onboarding_next || null, priority: true };
+  }
   // "Ok te la envío" (caso real 23-oct: no recibió respuesta).
   if (!hasCurpValue(combinedText) && !hasNssValue(combinedText) && !/[?¿]/.test(combinedText)
-    && /\b(?:te|se|le)\s+(?:la|lo|las|los)\s+(?:envio|mando|paso|comparto)\b|^(?:(?:ok\w*|si|claro|va|sale)\s+)?(?:permit\w*\s*me|permitame|permiteme|permitanme|un momento|un momentito|un segundo|dame chance|deme chance|dejame ver|dejeme ver|ahorita (?:la|lo) busco)\b|^(?:ok\s+|si\s+|claro\s+)?(?:ahi|alli)\s+(?:te|le)\s+(?:va|van)\b|^(?:ok\s+|si\s+)?(?:ahorita|ya)\s+(?:te|se|le)\s+(?:la|lo|las|los)\s+(?:envio|mando|paso)\b/.test(text)
+    && /\b(?:te|se|le)\s+(?:la|lo|las|los)\s+(?:envio|mando|paso|comparto)\b|^(?:(?:ok\w*|si|claro|va|sale)\s+)?(?:permit\w*\s*me|permitame|permiteme|permitanme|un momento|un momentito|un segundo|dame chance|deme chance|dejame ver|dejeme ver|ahorita (?:la|lo) busco)\b|\b(?:la|lo|las|los)\s+voy\s+a\s+buscar\b|\bme\s+(?:puede|puedes|pueden)\s+esperar\b|^(?:ok\s+|si\s+|claro\s+)?(?:ahi|alli)\s+(?:te|le)\s+(?:va|van)\b|^(?:ok\s+|si\s+)?(?:ahorita|ya)\s+(?:te|se|le)\s+(?:la|lo|las|los)\s+(?:envio|mando|paso)\b/.test(text)
     && String(memory.ultima_respuesta_agente || "").trim() !== "Perfecto, aquí la espero.") {
     return { reply: "Perfecto, aquí la espero.", question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", onboarding_requirement: memory.operations.onboarding_next || null, priority: true };
   }
