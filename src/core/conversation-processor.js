@@ -9,7 +9,7 @@ import { progressiveOpeningDecision, compactPlanRecommendation, priceObjectionDe
 import { needGuardDecision, suppressRecommendationWithoutNeed, isAdvisoryTurn, deriveCommercialNeed, hasCommercialNeed } from "../sales/need-before-recommendation.js";
 import { commitmentDecision } from "../sales/commitment-flow.js";
 import { negatesCommitment } from "../sales/commitment-negation.js";
-import { affirmsWithDocuments } from "../sales/start-confirmation.js";
+import { affirmsWithDocuments, confirmsStart } from "../sales/start-confirmation.js";
 import { deferralDecision, detectDeferral, detectClosing, isClosingReply, isCourtesy } from "../sales/customer-deferral.js";
 import { SelfSenders } from "./self-senders.js";
 import { plausibleName } from "../semantic/name-validator.js";
@@ -515,7 +515,8 @@ export class ConversationProcessor {
     // la persona que escribió antes. Con el trámite aceptado se piden los mensajes recientes para revisarlo.
     let ownershipView = conversation;
     const quotedIds = batch.map(m => m?.content_attributes?.in_reply_to).filter(id => id !== undefined && id !== null && id !== "");
-    if (!awaitingValidity && (this.memories.get(conversationId)?.sales_cycle?.authorized || quotedIds.length) && typeof this.chatwoot.getMessages === "function") {
+    // 1-dic (#11211): también con prospectos — si una persona del equipo les acaba de escribir, Mia no se mete.
+    if (!awaitingValidity && typeof this.chatwoot.getMessages === "function") {
       try {
         const raw = await this.chatwoot.getMessages(conversationId);
         const list = Array.isArray(raw?.payload) ? raw.payload : Array.isArray(raw) ? raw : messagesOf(raw);
@@ -971,7 +972,10 @@ export class ConversationProcessor {
     const teamLast = !mediaDecision && lastTeam && String(lastTeam.text || "").trim() === String(base.ultima_respuesta_agente || "").trim();
     const teamAsked = teamLast && (/[?¿]/.test(String(lastTeam.text || "")) || /\b(?:llamada|llamar|marcar|marcamos|comunicamos|horario)\b/i.test(String(lastTeam.text || "")));
     const teamAck = teamLast && (isCourtesy(combinedText) || (teamAsked && !/[?¿]/.test(combinedText) && !/\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b|\b\d{11}\b/i.test(combinedText)));
-    if (personLast && base.sales_cycle?.authorized) {
+    // 1-dic (#11211): con prospectos también (la persona le llamó o le escribió en las últimas 24 h). Si el cliente le
+    // dice que sí a iniciar o manda sus datos, Mia sí abre el expediente (caso Enedino, 20-oct).
+    const prospectMoves = !base.sales_cycle?.authorized && (confirmsStart(combinedText, base) || affirmsWithDocuments(combinedText) || /\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b|\b\d{11}\b/i.test(combinedText) || Boolean(mediaOnly));
+    if (personLast && (base.sales_cycle?.authorized || !prospectMoves)) {
       decision = protectDeterministicDecision({ reply: "", question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "" }, "person_answering");
       await this.record(conversationId, "person_answering_skip", { by: personLast.by, person_at: personLast.at, message_ids: messageIds.map(String) });
     }

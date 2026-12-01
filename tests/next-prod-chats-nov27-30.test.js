@@ -149,7 +149,8 @@ test("#12426: un mensaje de hace días (el cliente le contestaba a una persona) 
   };
   const old = await run(now - 3 * 24 * 3600);
   assert.equal(old.sent.length, 0, "no se contesta un mensaje de hace 3 días");
-  assert.ok(old.events.includes("stale_batch_skipped"));
+  // Desde el 1-dic también lo frena la regla de "una persona le escribió" (aplica a prospectos).
+  assert.ok(old.events.includes("stale_batch_skipped") || old.events.includes("person_answering_skip"));
 });
 
 test("#12400: retiro por desempleo — sí afecta y quita semanas (confirmado por Dirección, 30-nov)", async () => {

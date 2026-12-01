@@ -89,3 +89,35 @@ test("#12578: un archivo antes de conocer el plan no recibe '¿Quieres que inici
   assert.doesNotMatch(sent[0], /iniciemos/);
   assert.match(sent[0], /hace cuánto dejaste de cotizar/);
 });
+
+async function prospectTurn(customerText, { personText = "Muchas gracias por tomar mi llamada. Favor de responder a este mensaje para mantenernos en comunicación.", personAgo = 3600, memory: mem = {} } = {}) {
+  const { ConversationProcessor } = await import("../src/core/conversation-processor.js");
+  const now = Math.floor(Date.now() / 1000);
+  const messages = [
+    { id: 1, message_type: 1, content: "¿Actualmente cuentas con IMSS?", created_at: now - 3 * 86400, sender: { id: 53, type: "user" } },
+    { id: 2, message_type: 1, content: personText, created_at: now - personAgo, sender: { id: 88, type: "user", name: "Asesora Prueba" } },
+    { id: 3, message_type: 0, content: customerText, created_at: now, sender: { type: "contact" }, sender_type: "Contact" },
+  ];
+  let memory = { id: 90, ultima_respuesta_agente: "¿Actualmente cuentas con IMSS?", sales_cycle: {}, ...mem };
+  const sent = [], events = [];
+  const p = new ConversationProcessor({
+    config: { chatwoot: { inboxId: 7, agentId: 53 }, ai: { validationLabel: "validacion", publicName: "Mia de MARTCOM", maxReplyChars: 850 }, operations: {} },
+    chatwoot: { async getConversation() { return { id: 90, inbox_id: 7, meta: { assignee: { id: 53 } }, labels: [], messages: [structuredClone(messages[2])] }; }, async getMessages() { return { payload: structuredClone(messages) }; }, async sendMessage(_i, t, priv) { if (!priv) sent.push(t); } },
+    labels: { async mergeSafe() { return []; } },
+    memories: { get: () => structuredClone(memory), async set(_i, n) { memory = n; }, async merge(_i, patch) { memory = { ...memory, ...patch }; }, hasProcessed: () => false, async markProcessedMany() {} },
+    agentRotation: {}, handoffRouter: {}, workflow: null, followUps: { afterReply() {}, customerWrote() {} },
+    ai: { extractAmbiguous: async () => ({}), generateDecision: async () => ({ reply: "«LLM»" }), repairDecision: async () => ({ reply: "" }), handoffSummary: async () => "" },
+    inspectorEvents: { async record(_i, type) { events.push(type); } },
+  });
+  await p.process(90, { ids: ["3"], webhookMessages: new Map([["3", messages[2]]]) });
+  return { sent, events };
+}
+
+test("#11211: si una persona del equipo le acaba de escribir a un prospecto, Mia no se mete (1-dic)", async () => {
+  const r = await prospectTurn("Muy bn");
+  assert.equal(r.sent.length, 0, JSON.stringify(r.sent));
+  assert.ok(r.events.includes("person_answering_skip"));
+  // Si la persona escribió hace más de un día, Mia sí contesta.
+  const old = await prospectTurn("Hola, ¿cuánto cuesta?", { personAgo: 2 * 86400 });
+  assert.equal(old.sent.length, 1);
+});
