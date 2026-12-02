@@ -92,6 +92,10 @@ export const EVENT_LABELS = {
   reply_superseded: "Respuesta reemplazada (el cliente siguió escribiendo)",
   human_replied_skip: "No respondió: una persona del equipo ya había contestado",
   person_answering_skip: "No respondió: el cliente le contestaba a una persona del equipo",
+  // 2-dic (plan de diciembre, mejoras 1 y 2).
+  ai_intent_used: "La IA entendió que el cliente rechaza, pospone o se despide",
+  ai_reply_guarded: "Se quitó de la respuesta de la IA algo que no era cierto o una pregunta de cierre",
+  stale_batch_skipped: "No respondió: el mensaje tenía más de 23 horas",
   reassigned_skip: "No respondió: el chat está asignado a otra persona",
   stop_label_skip: "No respondió: el chat tiene una etiqueta de cierre",
   reply_outside_window: "Fuera de la ventana de 24 h (se usa plantilla)",

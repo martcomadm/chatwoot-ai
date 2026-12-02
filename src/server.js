@@ -31,6 +31,7 @@ import { ExperimentStore, CLOSE_CURP_B } from "./knowledge/experiments.js";
 import { AlertEscalation } from "./operations/alert-escalation.js";
 import { migrateOpenAiConfig, withModelFallback } from "./ai/model-migration.js";
 import { AD_OPENING_PENSION_B, AD_OPENING_NO_IMSS_B } from "./sales/ad-openings.js";
+import { OPENING_PRICE_B } from "./sales/progressive-disclosure.js";
 import { FOLLOWUP_PAY_AFTER_B } from "./core/follow-up.js";
 import { CaseStore } from "./operations/customer-service/case-store.js";
 import { CustomerService } from "./operations/customer-service/customer-service.js";
@@ -127,6 +128,8 @@ try {
   // 11-nov (confirmado por la dirección: el primer pago es hasta que el alta está vigente): se prueba en el primer
   // seguimiento, que es lo que lee quien se quedó callado después de ver el precio.
   experiments.seed({ slot: "followup:plan:0", name: "1er seguimiento: no pagas hasta comprobar tu alta", bText: FOLLOWUP_PAY_AFTER_B });
+  // 2-dic (plan de diciembre, mejora 3): apertura general con precio y beneficio.
+  experiments.seed({ slot: "progressive_opening", name: "Apertura general: con precio y \"no pagas hasta tu alta\"", bText: OPENING_PRICE_B });
   experiments.seed({ slot: "ad_opening:no_imss", name: "Apertura \"no cuento con IMSS\": menú numerado", bText: AD_OPENING_NO_IMSS_B });
   const turnLock = new TurnLock(path.join(config.storage.dataDir, "turn-locks"));
   turnLock.prune();

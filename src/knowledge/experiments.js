@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 import { AD_OPENINGS } from "../sales/ad-openings.js";
 import { NEED_MENU_TEXT, NEED_MENU_MARK } from "../sales/need-menu.js";
 import { directAnswerText } from "../orchestrator/conversation-orchestrator.js";
-import { priceObjectionDecision } from "../sales/progressive-disclosure.js";
+import { priceObjectionDecision, GENERIC_OPENING_TEXT } from "../sales/progressive-disclosure.js";
 import { deferralDecision } from "../sales/customer-deferral.js";
 import { SCHEDULE_OFFER_MARK } from "../sales/scheduled-start.js";
 import { CALL_OFFER_MARK } from "../core/human-request.js";
@@ -27,6 +27,7 @@ export const CLOSE_CURP_B = "Para apartarte un lugar solo necesito tu CURP: con 
 const PLACEHOLDERS = ["{plan}", "{precio}", "{nombre}"];
 export const SLOTS = Object.freeze({
   // Aperturas
+  "progressive_opening": { group: "Aperturas", label: "Apertura general (\"Quiero más información\")", defaultText: GENERIC_OPENING_TEXT, required: ["cuentas con IMSS"] },
   "ad_opening:case_review": { group: "Aperturas", label: "Apertura del anuncio \"revisar mi caso\"", defaultText: AD_OPENINGS.case_review, required: ["en qué año empezaste a cotizar"] },
   "ad_opening:pension": { group: "Aperturas", label: "Apertura del anuncio \"seguir sumando para pensión\"", defaultText: AD_OPENINGS.pension, required: ["en qué año empezaste a cotizar"] },
   "ad_opening:no_imss": { group: "Aperturas", label: "Apertura del anuncio \"no cuento con IMSS\"", defaultText: AD_OPENINGS.no_imss, required: [] },

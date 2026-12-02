@@ -334,3 +334,24 @@ export function gotJob(text = "") {
   if (/\b(?:hoy|ya)\s+me\s+di\s+de\s+alta\s+(?:al|en el|ante el)\s+imss\b|\bmi\s+patron\s+ya\s+me\s+(?:dio|dieron)\s+de\s+alta\b/.test(v)) return true;
   return /\bya\s+(?:empece|entre|comence|inicie|estoy)\s+(?:a\s+)?(?:laborar|trabajar|trabajando|laborando)\b|\bya\s+(?:consegui|encontre|tengo)\s+(?:un\s+)?(?:trabajo|empleo|chamba)\b|\bya\s+me\s+(?:dieron|dio|dan)\s+de\s+alta\b(?!.{0,30}\b(?:ustedes|martcom|con ustedes)\b)|\bya\s+(?:me\s+)?(?:contrataron|aseguraron)\b|\bya\s+(?:estoy|ando|me encuentro)\s+(?:cotizando|asegurad[oa]|trabajando con seguro)\b|\bya\s+(?:cotizo|tengo (?:imss|seguro))\b(?!.{0,25}\b(?:pero|ustedes|martcom)\b)/.test(v);
 }
+
+// ── Mejora 1 (plan de diciembre, 2-dic) ──
+// En cada export aparecían formas nuevas de decir "no", "luego" o "gracias, hasta luego" que las reglas no conocían, y
+// Mia volvía a ofrecer el plan. La extracción con IA (que ya corre en cada turno) clasifica también la intención del
+// cliente; cuando las reglas no reconocen nada y la IA está segura, se contesta igual que con la frase equivalente.
+// No se usa si el cliente pregunta algo, si ya aceptó el trámite, o si la IA no está segura.
+const AI_INTENT_PHRASE = Object.freeze({ rechaza: "no gracias, no me interesa", pospone: "lo voy a pensar", se_despide: "muchas gracias" });
+export const AI_INTENT_MIN_CONFIDENCE = 0.85;
+export function aiIntentDeferral(memory = {}, combinedText = "", ai = null, options = {}) {
+  const intent = String(ai?.intencion || "").toLowerCase();
+  const phrase = AI_INTENT_PHRASE[intent];
+  if (!phrase || !(Number(ai?.intencion_confianza) >= AI_INTENT_MIN_CONFIDENCE)) return null;
+  const text = String(combinedText || "");
+  if (!text.trim() || text.length > 280 || /[?¿]/.test(text)) return null;
+  if (memory.sales_cycle?.authorized || confirmsStart(text, memory)) return null;
+  // Las mismas excepciones que las reglas: quiere llamar, o solo descarta el servicio médico.
+  if (/\b(?:le|les|te)\s+(?:marco|llamo)\b/.test(norm(text))) return null;
+  if (/\bno (?:me interesa|necesito|quiero|ocupo|busco)\b.{0,25}\b(?:el |lo del )?(?:seguro medico|servicio medico|atencion medica)\b/.test(norm(text))) return null;
+  const decision = deferralDecision(memory, phrase, options);
+  return decision ? { ...decision, ai_intent: intent } : null;
+}

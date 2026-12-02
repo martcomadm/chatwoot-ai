@@ -43,6 +43,12 @@ export function disclosureViolations(reply, { memory = {}, combinedText = "" } =
   return reasons;
 }
 
+// Apertura general ("¡Hola! Quiero más información"). Mejora 3 (plan de diciembre, 2-dic): el 24% de los chats del 1 al
+// 2-dic no pasó de esta primera pregunta. Se prueba (A/B, "progressive_opening") una versión que da el beneficio y el
+// precio de una vez y conserva la misma pregunta, para que el flujo siga igual.
+export const GENERIC_OPENING_TEXT = "Con gusto te ayudo. La afiliación puede ayudarte a contar con servicio médico del IMSS y continuar cotizando semanas. Para orientarte mejor, ¿actualmente cuentas con IMSS?";
+export const OPENING_PRICE_B = "Te damos de alta en el IMSS por este WhatsApp para que tengas servicio médico y sigas sumando semanas, desde $1,100 MXN al mes. Y no pagas nada hasta que tu alta esté vigente. ¿Actualmente cuentas con IMSS?";
+
 export function progressiveOpeningDecision(memory = {}, combinedText = "") {
   if (!isInformationOpening(combinedText) || !isEarlyCommercialStage(memory)) return null;
   // 23-nov (#12020, #12064, #12065): el saludo salió dos veces seguidas cuando el cliente repitió "Quiero más
@@ -60,7 +66,7 @@ export function progressiveOpeningDecision(memory = {}, combinedText = "") {
         ? "¡Hola! Soy Mia de MARTCOM. Con gusto te ayudo a revisar tu caso. Para empezar, ¿actualmente cuentas con IMSS o hace cuánto dejaste de cotizar?"
         : /\b(comenzar|iniciar|empezar)\b/.test(norm(combinedText))
         ? "¡Hola! Soy Mia de MARTCOM. Con gusto te ayudo con tu afiliación al IMSS. Para orientarte mejor, ¿actualmente cuentas con IMSS o ya habías cotizado antes?"
-        : "¡Hola! Soy Mia de MARTCOM. Con gusto te ayudo. La afiliación puede ayudarte a contar con servicio médico del IMSS y continuar cotizando semanas. Para orientarte mejor, ¿actualmente cuentas con IMSS?",
+        : `¡Hola! Soy Mia de MARTCOM. ${GENERIC_OPENING_TEXT}`,
       question_key: "tiene_imss",
       add_labels: [], remove_labels: [], handoff: false, handoff_reason: "",
     };

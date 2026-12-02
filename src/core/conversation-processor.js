@@ -10,7 +10,7 @@ import { needGuardDecision, suppressRecommendationWithoutNeed, isAdvisoryTurn, d
 import { commitmentDecision } from "../sales/commitment-flow.js";
 import { negatesCommitment } from "../sales/commitment-negation.js";
 import { affirmsWithDocuments, confirmsStart } from "../sales/start-confirmation.js";
-import { deferralDecision, detectDeferral, detectClosing, isClosingReply, isCourtesy } from "../sales/customer-deferral.js";
+import { aiIntentDeferral, deferralDecision, detectDeferral, detectClosing, isClosingReply, isCourtesy } from "../sales/customer-deferral.js";
 import { SelfSenders } from "./self-senders.js";
 import { plausibleName } from "../semantic/name-validator.js";
 import { isAutoReply } from "../semantic/auto-reply.js";
@@ -62,6 +62,7 @@ import { extractContactPhone } from "../operations/sale-factory.js";
 import { formatAmount } from "../operations/customer-messages.js";
 import { memoryAfterCancellation, SALE_STOP_LABELS } from "../operations/cancelled-sale.js";
 import { serviceSaleActive } from "../operations/customer-service/service-sale.js";
+import { guardAiReply } from "./ai-reply-guard.js";
 import { agentStartedConversation, personAnsweredLast, mentionsOwnAdvisor, existingClient, ownAdvisorReply, EXISTING_CLIENT_TEXT } from "./agent-ownership.js";
 
 // Etiqueta de Chatwoot que pausa a Mia solo en esa conversación.
@@ -902,7 +903,14 @@ export class ConversationProcessor {
     const featureRejection = featureRejectionDecision(memory, combinedText);
     let hardTurn = null;
     const teamOff = isTeamOff(new Date(), this.teamOffDays) ? { today: todayName(new Date()), next: nextTeamDay(new Date(), this.teamOffDays) } : null;
-    const deferral = featureRejection ? null : deferralDecision(memory, combinedText, { resumedAfterHours, teamOff });
+    let deferral = featureRejection ? null : deferralDecision(memory, combinedText, { resumedAfterHours, teamOff });
+    // Mejora 1 (plan de diciembre, 2-dic): si las reglas no reconocen la frase, se usa la intención que clasificó la IA
+    // ("ya chole", "orita ando en friega, al rato lo platico") cuando está segura. Ver aiIntentDeferral.
+    const aiIntent = llmPatch?.intencion ? { intencion: llmPatch.intencion, intencion_confianza: llmPatch.intencion_confianza } : null;
+    if (!deferral && !featureRejection) {
+      deferral = aiIntentDeferral(memory, combinedText, aiIntent, { resumedAfterHours, teamOff });
+      if (deferral) await this.record(conversationId, "ai_intent_used", { intent: deferral.ai_intent, confidence: aiIntent?.intencion_confianza ?? null, text: combinedText.slice(0, 200) });
+    }
     // Notas de voz o archivos sin texto antes de iniciar el trámite: Mia no puede escucharlos
     // ni revisarlos, así que lo dice en vez de contestar algo sin relación.
     const mediaOnly = !combinedText && !memory.sales_cycle?.authorized && batch.some(hasAttachments)
@@ -1141,7 +1149,18 @@ export class ConversationProcessor {
     // Nunca después de una despedida: "…cuando decidas, escríbeme y retomamos el trámite. ¿Tienes
     // alguna duda sobre el Plan 1…?" (casos reales 19 y 20-oct).
     const closingLike = /escr[ií]beme|escr[ií]bame|quedo pendiente|cuando quiera retomar|que tenga (?:un )?(?:buen|excelente|bonito|lindo) d[ií]a|quedo al pendiente|aqu[ií] te espero|aqu[ií] estar[eé]|aqu[ií] quedo|cuando (?:lo tengas|puedas|regreses|est[eé]s list|quieras|decidas|gustes|tengas)|te aviso por aqu[ií]|que tengas (?:un )?(?:buen|excelente|bonito|lindo) d[ií]a|que est[eé]s bien|retom(?:amos|arlo|emos)|t[oó]mate (?:el|tu) tiempo|gracias por (?:tu tiempo|su tiempo|avisar|contarme)|que tenga (?:un )?excelente d[ií]a/i;
-    const customerClosing = Boolean(detectDeferral(combinedText)) || detectClosing(combinedText, { lastReply: memory.ultima_respuesta_agente || "" });
+    const customerClosing = Boolean(detectDeferral(combinedText)) || detectClosing(combinedText, { lastReply: memory.ultima_respuesta_agente || "" })
+      || Boolean(["declined", "later", "closing"].includes(deferral?.deferral))
+      || (["rechaza", "pospone", "se_despide"].includes(String(aiIntent?.intencion || "")) && Number(aiIntent?.intencion_confianza) >= 0.7 && !/[?¿]/.test(combinedText));
+    // Mejora 2 (plan de diciembre, 2-dic): filtro a lo que escribe la IA (estados del trámite que no son ciertos, y la
+    // pregunta de cierre cuando el cliente ya dijo que no o se despidió).
+    if (["llm", "llm_repair"].includes(decisionSource) && decision?.reply) {
+      const guarded = guardAiReply(decision.reply, { memory, customerClosed: customerClosing });
+      if (guarded.removed.length) {
+        await this.record(conversationId, "ai_reply_guarded", { removed: guarded.removed, before: decision.reply });
+        decision = { ...decision, reply: guarded.reply || String(contextualNextStep(memory) || "").replace(/^Gracias\.\s*/, "") || decision.reply };
+      }
+    }
     const openEnded = ["llm", "llm_repair"].includes(decisionSource) || /^direct:(services|price|location|registered_salary|requirements|process_time|payment_frequency|not_free|identity|website|are_you_imss)$/.test(decisionSource);
     if (openEnded && !customerClosing && !memory.sales_cycle?.authorized && !/[?¿]/.test(decision.reply) && !closingLike.test(decision.reply)) {
       const next = String(contextualNextStep(memory) || "").replace(/^Gracias\.\s*/, "");
