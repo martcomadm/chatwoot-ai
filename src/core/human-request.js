@@ -86,6 +86,8 @@ export function callRequest(text, lastReply = "") {
   const asksNss = /\b(?:nss|numero de seguridad social|numero de seguro social)\b/.test(norm(lastReply));
   // 23-nov (#12181): mandó solo su número de 10 dígitos y recibió la oferta del plan. Es para que le llamen.
   if (!asksNss && /^(?:(?:mi (?:numero|cel|celular|telefono|whatsapp)(?: es)?|marcame al|llamame al|marquen al|al)\s+)?\d{10}(?: este| es| ese)?$/.test(value.replace(/(\d)\s+(?=\d)/g, "$1"))) return true;
+  // 1-dic (#11787): "¿Me pueden regalar una llamada por WhatsApp?" recibió la recomendación del plan.
+  if (/\b(?:regalar|regalan|regalas|regala|dar|dan|das|hacer|hacen|haces)\s+(?:me\s+)?(?:una\s+)?llamad\w*\b/.test(value)) return true;
   return CALL_PATTERNS.some(pattern => pattern.test(value));
 }
 
@@ -123,6 +125,8 @@ export function acceptsCallOffer(text, lastReply = "") {
   // "Ok checo las recomendaciones" (12-nov, #11617) no acepta la llamada: lo va a revisar por su cuenta.
   // "Muchas gracias yo ya estoy cotizando ok" (19-nov, #11866): ya tiene IMSS o ya lo resolvió; no es aceptar la llamada.
   if (/\bya (?:estoy|tengo|cuento|cotizo|consegui|me dieron|lo resolvi|no)\b|\b(?:asi|aqui) (?:esta|estoy) (?:muy )?bien\b/.test(value)) return null;
+  // 1-dic (#12565): "Por hoy no tengo IMSS" contestaba otra cosa; el "hoy" no es la hora de la llamada.
+  if (/\bno (?:tengo|cuento|estoy|puedo|se)\b/.test(value) && !/\b(?:a las|alas|\d{1,2}\s*(?:am|pm|hrs?))\b/.test(value)) return null;
   if (/\b(?:checo|chequo|reviso|reviso|analizo|lo pienso|lo voy a pensar|lo veo|lo checo|lo reviso|recomendaciones|resenas|facebook|luego le|luego te|yo le (?:marco|aviso|escribo)|yo me comunico|yo les? (?:marco|aviso|escribo))\b/.test(value)) return null;
   const proposed = offeredTime(lastReply);
   const yes = /^(?:si+|sip|claro|ok|okay|va|vale|sale|por favor|porfavor|de acuerdo|me parece|esta bien|bueno|perfecto|adelante|orale)\b/.test(value);

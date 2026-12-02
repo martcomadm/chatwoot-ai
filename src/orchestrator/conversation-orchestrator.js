@@ -31,6 +31,11 @@ const CALL_OFFER_TEXT = `¿${CALL_OFFER_MARK.charAt(0).toUpperCase()}${CALL_OFFE
 
 export function detectDirectRequest(text){
   const v=norm(text);
+  // 2-dic (#12637): "Mire, ¿le puedo mandar msj grabado?" recibió el resumen de planes y escribió "no me deja explicar nada".
+  if(/\b(?:puedo|le puedo|te puedo|se puede|podria)\s+(?:mandar|enviar|mandarte|enviarte|mandarle|enviarle|grabar|grabarte|grabarle)\w*\s+(?:un\s+|una\s+)?(?:msj|mensaje|audio|nota)\s*(?:de voz|grabad[oa]|de audio)?\b|\b(?:mandar|enviar)\w*\s+(?:un\s+)?(?:audio|mensaje de voz|nota de voz|msj grabado|mensaje grabado)\b/.test(v) && !/\b(?:no|ya)\s+(?:te|le)?\s*(?:mande|envie)\b/.test(v)) return {type:'voice_note_ok',priority:'high',answerKey:'voice_note_ok'};
+  // 2-dic (#12603, #12605, #12610, #12631): "Pero todavía estoy trabajando, quiero saber cuántas semanas tengo", "aún
+  // cotizo", "sigo cotizando": recibían "¿hace cuánto dejaste de cotizar?" o la oferta del plan.
+  if(/\b(?:todavia|aun|sigo|actualmente|ahorita)\s+(?:estoy\s+)?(?:trabajando|cotizando|cotizo|laborando|trabajo)\b|\bestoy (?:cotizando|trabajando) (?:en el (?:imss|seguro) )?actualmente\b|\bsiempre (?:he|e) cotizado\b/.test(v) && !/\b(?:no|ya no)\s+(?:estoy|cotizo|trabajo|sigo)\b|\bdej[eo] de\b|\bme (?:despidieron|corrieron)\b|\bpor mi cuenta\b|\bno (?:tengo|cuento con)\b.{0,15}\b(?:seguro|imss)\b|\bsin (?:seguro|imss)\b|\b\d{3,}\b|\b(?:diarios?|salario|sueldo)\b/.test(v)) return {type:'employed',priority:'high',answerKey:'employed'};
   // 10-nov: "Estaría bien ver tus testimonios", "¿qué respaldo tengo?", "¿tienen reseñas?".
   if(/\b(?:testimonios?|resenas?|opiniones|recomendaciones|referencias|comentarios de (?:clientes|otras personas))\b/.test(v) || /\bque respaldo (?:tengo|tienen|me dan|ofrecen)\b/.test(v)) return {type:'testimonials',priority:'high',answerKey:'testimonials'};
   // 9-nov (export 5 al 9-nov):
@@ -314,7 +319,7 @@ export function detectDirectRequest(text){
   // 30-nov (#12561, #12570): "busco la forma para pensarme" (pensionarme), "ustedes ven los trámites para pensionarse".
   const pv=v.replace(/\bpara pensarme\b/g,'para pensionarme');
   const pensionWord=/\b(jubil\w*|pension\w*)\b/.test(pv);
-  const pensionAsk=/\b(puedo|podre|podria|voy a poder|me toca|cuando|cuanto|cuantos|que edad|a que edad|requisitos|ya tengo las semanas|me falta|me faltan|tendria que|tengo que|la forma|la manera|tramites?|asesoria)\b/.test(pv);
+  const pensionAsk=/\b(que pasa si|que sucede si|informacion|ayudar|ayuda|ayudarme|puedo|podre|podria|voy a poder|me toca|cuando|cuanto|cuantos|que edad|a que edad|requisitos|ya tengo las semanas|me falta|me faltan|tendria que|tengo que|la forma|la manera|tramites?|asesoria)\b/.test(pv);
   if(pensionWord && pensionAsk) return {type:'pension_general',priority:'high',answerKey:'pension_general'};
   // Las preguntas por un plan concreto conservan el contexto del plan.
   // "Ok y por curiosidad el plan 2 cuál sería" (caso real 21-oct: recibió la cobertura del Plan 1).
@@ -434,6 +439,7 @@ export function directAnswerText(request){
   if(request.answerKey==='infonavit_credit_eligibility') return 'Con el Plan 2 acumulas puntos INFONAVIT mientras estés dado de alta. El crédito lo otorga directamente el INFONAVIT cuando cumples sus requisitos (como los puntos y el tiempo cotizando), así que nosotros no podemos garantizarlo; lo que sí hacemos es que sigas sumando. ¿Quieres que iniciemos tu trámite con el Plan 2?';
   if(request.answerKey==='afore_statement') return 'El estado de cuenta de tu AFORE lo pides directamente con tu AFORE, en su app o en la app AforeMóvil; nosotros no hacemos ese trámite. Lo que hacemos es darte de alta ante el IMSS para que tengas servicio médico, sigas sumando semanas y, con el Plan 2, también se aporte a tu AFORE. ¿Quieres que te explique cómo funciona?';
   if(request.answerKey==='advice_cost') return 'La asesoría no tiene costo: revisar tu caso y resolver tus dudas es gratis. Solo pagas la mensualidad del plan que elijas (Plan 1 de $1,100 MXN o Plan 2 de $1,500 MXN), y el primer pago es hasta que tu alta ya aparece vigente ante el IMSS. ¿Me cuentas tu caso para orientarte?';
+  if(request.answerKey==='voice_note_ok') return 'Claro, puedes mandarme una nota de voz y la escucho. Cuéntame con calma tu situación y te oriento.';
   if(request.answerKey==='unemployment_withdrawal') return 'Sí afecta: al hacer un retiro por desempleo de tu AFORE se descuentan semanas cotizadas, y esas semanas ya no se toman en cuenta para tu pensión. Lo que sí puedes hacer es seguir sumando semanas nuevas: con nosotros te damos de alta ante el IMSS mes a mes y además tienes servicio médico; el Plan 1 cuesta $1,100 MXN mensuales. ¿Quieres que te explique cómo funciona?';
   if(request.answerKey==='afore_withdrawal') return 'Nosotros no hacemos retiros de AFORE: ese trámite lo haces directamente con tu AFORE. Lo que hacemos es darte de alta ante el IMSS como trabajador, para que tengas servicio médico y sigas sumando semanas. Ojo: el retiro parcial por desempleo normalmente pide que no estés dado de alta como trabajador, así que si piensas hacerlo, conviene hacerlo antes de afiliarte. ¿Quieres que te explique cómo funciona la afiliación?';
   if(request.answerKey==='payment_method') return 'El pago es mensual y se hace hasta que tu alta esté vigente: primero iniciamos tu trámite con tu CURP, NSS e INE, te enviamos tu documento de vigencia para que lo compruebes y después nuestra área de Cobranza te comparte por aquí los datos para pagar por transferencia, depósito u OXXO. Así no pagas nada antes de ver tu alta. ¿Quieres que iniciemos tu trámite?';

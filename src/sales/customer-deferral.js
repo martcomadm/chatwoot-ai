@@ -60,6 +60,8 @@ const LATER_RE = [
   /\b(?:les?|lo)\s+(?:informare|comentare|dire|platicare|compartire|preguntare|comento|platico|pregunto)\b.{0,40}\b(?:hij[oa]s?|espos[oa]|tio|tia|mama|papa|herman[oa]s?|familia|pareja|marido|el|ella|ellos)\b|\bse\s+(?:los|las|lo|la)\s+(?:compartire|comparto|paso|pasare)\b|\bque\s+(?:ellos|ellas|el|ella)\s+decidan?\b|\b(?:dej[ae]|deje)\s+y\s+(?:le|les|lo)\s+(?:comento|platico|pregunto)\b|\b(?:a\s+)?ver\s+(?:k|q|que)\s+(?:me\s+)?(?:dice|opina|dicen|opinan)\b/,
   // 30-nov (#12549, #12550): "Déjeme veo y analizo todo" (con faltas), "Dejeanalizo", "Más tarde se los mando".
   /\bdej[ae]?(?:me)?\s*(?:lo\s+)?(?:veo\w*|ver|analiz\w*|analis\w*|checo|reviso|pienso|platico)\b|\bdejeanaliz|\b(?:mas tarde|al rato|en un rato|luego|despues|ahorita)\s+(?:se|te|le)\s*(?:los|las|lo|la)\s+(?:mando|envio|paso)\b/,
+  // 1-dic (#12615, #12630): "Por el momento esperaré", "estaré al pendiente y yo me comunico".
+  /\b(?:por el momento|por ahora|de momento)\s+(?:esperare|me espero|lo dejo|no)\b|\b(?:yo|yo les?|yo te)\s+(?:me\s+)?comunico\b|\bestare al pendiente\b/,
   /\bquedamos? pendientes?\b|\bquedo pendiente\b(?!.{0,15}\b(?:de|del)\s+(?:su|tu|mi)\b)/,
   /\b(?:todavia|aun|por el momento|de momento|ahorita)\s+no\s+lo\s+(?:ocupo|necesito|requiero)\b/,
   /\b(?:te|le|les) (?:mando|escribo|envio) (?:un )?(?:mensaje|msj)? ?mas tarde\b|\bmas tarde (?:te|le|les) (?:escribo|mando|aviso)\b|\bte puedo mandar mensaje mas tarde\b/,
@@ -144,7 +146,9 @@ function stripThanksTail(value) {
 
 export function detectClosing(text, { lastReply = "" } = {}) {
   // 30-nov (#12460): "Muchasss sus Gracias" (letras repetidas).
-  const value = stripThanksTail(norm(text).replace(/([a-z])\1{2,}/g, "$1").replace(/[^\p{L}\p{N}\s,.!]/gu, " ").replace(/\s+/g, " ").trim().replace(/^muchas sus gracias\b/, "muchas gracias"));
+  const value = stripThanksTail(norm(text).replace(/([a-z])\1{2,}/g, "$1").replace(/[^\p{L}\p{N}\s,.!]/gu, " ").replace(/\s+/g, " ").trim().replace(/^muchas sus gracias\b/, "muchas gracias")
+    // 2-dic (#12599): "Ok te agradezco, muchas gracias por tu tiempo y respuesta".
+    .replace(/\b(?:te|le|les) agradezco\b/g, "gracias").replace(/\bpor (?:tu|su) (?:tiempo|respuesta|atencion|ayuda|apoyo|informacion)(?: y (?:tu |su )?(?:tiempo|respuesta|atencion|ayuda|apoyo|informacion))?\b/g, " ").replace(/\s+/g, " ").trim());
   if (!value || asksSomething(text)) return false;
   // 30-nov (#12549): "Por la información" justo después de "Okey muchas gracias" y la despedida de Mia.
   if (/^(?:por|x) (?:la|su|tu) (?:informacion|imformacion|info|atencion|ayuda)[ .!]*$/.test(value) && isClosingReply(lastReply)) return true;
@@ -186,7 +190,7 @@ const DECLINE_ANY_RE = /\bsi no(?: es posible| se puede| esta bien)?,? (?:ni mod
 // 27 al 30-nov (#11846, #11073, #12417, #12421, #12496, #12527, #12491): ya contrató en otro lado, "no tiene caso",
 // "ya no me interesa", "no quiero saber más", "olvídalo", "no necesito nada": recibían otra oferta del plan o la
 // invitación de fin de semana a mandar su CURP.
-const STRONG_DECLINE_RE = /\bno (?:voy a querer|quiero|me interesa) (?:ningun|ninguno de los|ninguno)\s*(?:plan|planes)?\b|\bya (?:tenemos|tengo) (?:el )?seguro\b|\bya\s+(?:adquiri\w*|contrat\w*|compr\w*|saque|lo saque|tengo)\b.{0,25}\b(?:seguro|en otra|con otra|en otro lado|con otros?)\b|\b(?:no|nada de esto|esto no)\s+tiene\s+(?:ningun\s+|nada de\s+)?caso\b|\bcaso perdido\b|\bya no me interesa\b|\bno (?:quiero|deseo) saber (?:mas|nada)\b|\bolvidalo\b|\bno necesito nada\b|\bmejor me espero\b|\bcomo quieres que (?:inicie|empiece|contrate)\b/;
+const STRONG_DECLINE_RE = /\bno (?:quiero|deseo) (?:estar asegurad[oa]|asegurarme|pagar)\b|\bno (?:necesito|nesecito|ocupo) (?:cotizar|seguir cotizando|el seguro|seguro|asegurarme)\b|\bno (?:voy a querer|quiero|me interesa) (?:ningun|ninguno de los|ninguno)\s*(?:plan|planes)?\b|\bya (?:tenemos|tengo) (?:el )?seguro\b|\bya\s+(?:adquiri\w*|contrat\w*|compr\w*|saque|lo saque|tengo)\b.{0,25}\b(?:seguro|en otra|con otra|en otro lado|con otros?)\b|\b(?:no|nada de esto|esto no)\s+tiene\s+(?:ningun\s+|nada de\s+)?caso\b|\bcaso perdido\b|\bya no me interesa\b|\bno (?:quiero|deseo) saber (?:mas|nada)\b|\bolvidalo\b|\bno necesito nada\b|\bmejor me espero\b|\bcomo quieres que (?:inicie|empiece|contrate)\b/;
 // Un "no" pelón a "¿iniciamos tu trámite?" o a "¿te llamamos?" (28-nov, #12486: le preguntaron cuatro veces).
 // 30-nov (#12485): "Prácticamente uno trabaja para ustedes, no gracias".
 const TRAILING_NO_THANKS_RE = /\bno,? (?:gracias|grasias)[ .!]*$/;

@@ -3,6 +3,8 @@ export const FACT_LOCKED_TYPES = new Set([
   "about_us", "weeks_per_year", "afore_balance",
   // 30-nov: retiro por desempleo (confirmado por Dirección).
   "unemployment_withdrawal",
+  // 2-dic: "¿le puedo mandar un audio?".
+  "voice_note_ok",
   "credit_payment", "advice_cost", "afore_withdrawal", "business_hours", "infonavit_credit_eligibility", "afore_statement", "pension_already_granted",
   "pension_amount", "office_visit", "company_workers", "invoice", "registration_how",
   "missing_weeks",

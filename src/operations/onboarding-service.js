@@ -113,6 +113,8 @@ export function declinesOnboarding(text = "") {
   const t = norm(text);
   return /\b(?:no|ya no)\s+(?:necesitare|necesito|ocupo|ocupare|requiero|quiero)\s+(?:ya\s+)?(?:el|del|tu|su)\s+servicio\b|\bno\s+(?:quiero|deseo|voy a)\s+(?:continuar|seguir)\s+con\s+(?:el|mi)\s+tramite\b|\b(?:cancel\w*)\s+(?:el|mi)\s+tramite\b|\bya no (?:quiero|me interesa) (?:continuar|el tramite|seguir)\b/.test(t)
     // "Estoy buscando con recibo timbrados, gracias de cualquier manera" (21-nov, #12004: recibió otra vez la CURP).
+    // 2-dic (#12589): "Ya me dieron de alta, gracias" (lo resolvió por otro lado): recibía otra vez "compárteme la CURP".
+    || /\bya me (?:dieron|dio|di) de alta\b|\bya (?:me )?(?:afilie|afiliaron|asegure|aseguraron)\b/.test(t)
     || /\bgracias de (?:cualquier|todas) (?:manera|maneras|formas|modos)\b|\bde (?:cualquier|todas) (?:manera|maneras|formas|modos),? gracias\b|\bestoy buscando (?:con|otra|otro|algo que)\b/.test(t);
 }
 
