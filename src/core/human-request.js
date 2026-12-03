@@ -113,7 +113,7 @@ function offeredTime(lastReply = "") {
   return m ? m[0].replace(/^el dia de /, "").trim() : null;
 }
 // "ya" solo cuenta como hora cuando es la respuesta ("Ya", "Sí, ya"): "yo ya estoy cotizando" no (19-nov, #11866).
-const TIME_RE = /\b(?:a las|alas|despues de las|antes de las|entre las|de las)\s*\d{1,2}(?::\d{2})?|\b\d{1,2}(?::\d{2})?\s*(?:am|pm|hrs?|horas)\b|\b(?:en la|por la)\s+(?:manana|tarde|noche)\b|\b(?:ahorita|ahora|cuando gusten|cuando quieran|a cualquier hora|cualquier hora|hoy|manana)\b|^(?:si |ok |va )?ya(?: mismo)?$/;
+const TIME_RE = /\b(?:a las|alas|despues de las|antes de las|entre las|de las)\s*\d{1,2}(?::\d{2})?|\b\d{1,2}(?::\d{2})?\s*(?:am|pm|hrs?|horas)\b|\b(?:en la|por la)\s+(?:manana|tarde|noche)\b|\ben\s+(?:\d{1,3}|un|una|unos|media|dos|cinco|diez|quince|veinte|treinta)\s*(?:minutos?|mins?|horas?|hrs?|rato|ratito)\b|\b(?:en media hora|al rato|en un rato|en este momento)\b|\b(?:ahorita|ahora|cuando gusten|cuando quieran|a cualquier hora|cualquier hora|hoy|manana)\b|^(?:si |ok |va )?ya(?: mismo)?$/;
 export function acceptsCallOffer(text, lastReply = "") {
   if (!CALL_OFFER_RE.test(norm(lastReply))) return null;
   // La llamada ya quedó pedida ("Le dejo tu horario a un asesor…"): "Ok gracias" no es pedirla otra vez

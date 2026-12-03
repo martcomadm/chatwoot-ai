@@ -5,7 +5,8 @@ function norm(value) {
 
 // 23-nov (#12123): "Por lo pronto seguro porque estoy tomando medicamentos", "Lo primero tener seguro", "Tener mi
 // seguro", "Para poder consultar" recibieron tres veces la pregunta de qué busca.
-const MEDICAL = /\b(servicio medico|seguro medico|atencion medica|consultas|medicinas|medicamentos?|hospital|maternidad|guarderia|beneficiarios?)\b|\b(?:tener|quiero|necesito|ocupo|busco|lo primero|por lo pronto)\s+(?:tener\s+)?(?:mi\s+|un\s+|el\s+)?seguro\b(?!\s+(?:de|para)\s+(?:auto|carro|coche|vida))|\bpara (?:poder )?consultar(?:me)?\b|^(?:solo\s+)?(?:el\s+)?(?:servicio|seguro)(?:\s+(?:solo|nada mas|nomas))?$/;
+// 3-dic (#12733): "estoy enferma", "tengo diabetes", "me van a operar" también es buscar servicio médico.
+const MEDICAL = /\b(servicio medico|seguro medico|atencion medica|consultas|medicinas|medicamentos?|hospital|maternidad|guarderia|beneficiarios?|diabetes|diabetic[oa]|hipertens\w*|cirugia|tratamiento medico)\b|(?<!\bno\s)\b(?:estoy|ando|soy|esta|me siento)\s+(?:muy\s+)?enferm[oa]\b|\b(?:tengo|padezco)\s+(?:una\s+|varias\s+)?enfermedad(?:es)?\b|\bme\s+(?:van a|tienen que)\s+operar\b|\b(?:tener|quiero|necesito|ocupo|busco|lo primero|por lo pronto)\s+(?:tener\s+)?(?:mi\s+|un\s+|el\s+)?seguro\b(?!\s+(?:de|para)\s+(?:auto|carro|coche|vida))|\bpara (?:poder )?consultar(?:me)?\b|^(?:solo\s+)?(?:el\s+)?(?:servicio|seguro)(?:\s+(?:solo|nada mas|nomas))?$/;
 const WEEKS = /\b(semanas|cotizar|cotizando|seguir cotizando|recuperar semanas|continuar semanas)\b/;
 const AFORE_INFONAVIT = /\b(afore|infonavit|credito de vivienda|credito infonavit|puntos infonavit|vivienda)\b/;
 const RETIREMENT = /\b(pension\w*|pensionar\w*|retiro|jubilar\w*|jubilacion)\b/;
@@ -26,6 +27,9 @@ export function deriveCommercialNeed(text, previous = {}) {
   if (MEDICAL.test(value.replace(/\b(?:ya\s+)?(?:tengo|cuento con)\s+(?:el\s+|mi\s+)?(?:servicio medico|seguro medico)\b|\b(?:servicio medico|seguro medico)\s+(?:no|ya no)\s+(?:ocupo|necesito|requiero)\b|\bno\s+(?:ocupo|necesito|requiero)\s+(?:el\s+)?(?:servicio medico|seguro medico)\b/g, " "))) next.service_medical = true;
   else if (hasMedical && !previous.service_medical) next.service_medical = false;
   if (WEEKS.test(value)) next.weeks = true;
+  // 3-dic (#12732): "La verdad todo", "Todo lo anterior", "Las tres" a la pregunta de qué busca: las tres cosas (Plan 2).
+  const all = /^(?:(?:pues|la verdad|si|me interesa|quiero|de todo un poco|un poco de)\s+)*(?:todo|todo lo anterior|todas|las tres|los tres|de todo)(?:\s+(?:lo anterior|por favor|gracias))*$/.test(value.replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim());
+  if (all) { next.service_medical = true; next.weeks = true; next.afore_infonavit = true; }
   // "No Infonavit, no Afore, semanas ok" descarta el Plan 2 aunque mencione esas palabras.
   const rejectsAforeInfonavit = /\b(?:no|sin|ni|menos|excepto|salvo)\s+(?:me interesa\s+|quiero\s+|necesito\s+)?(?:el\s+|la\s+)?(?:afore|infonavit)\b|\b(?:afore|infonavit)\b.{0,20}\b(?:no me interesa|no quiero|no necesito|ya no (?:alcanzo|me alcanza|aplica|me sirve))\b|\brenunci\w*\s+(?:a\s+|al\s+)?(?:mi\s+|la\s+)?afore\b/.test(value);
   // "Ya tengo mi afore y mi seguro" dice lo que tiene, no lo que busca (caso real 20-oct).

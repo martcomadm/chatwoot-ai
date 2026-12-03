@@ -932,7 +932,7 @@ export class ConversationProcessor {
           ? `Gracias, recibí tu archivo. Lo usaremos para tu expediente en cuanto iniciemos tu trámite. ¿Quieres que iniciemos tu trámite con el ${discussedPlan(memory) === "plan_2" ? "Plan 2" : "Plan 1"}?`
           : (() => {
             const pending = (String(base.ultima_respuesta_agente || "").match(/[^.!?¿]*¿[^?]+\?\s*$/) || [])[0]?.trim();
-            return `Gracias, recibí tu archivo. Por ahora no puedo revisar archivos por aquí antes de iniciar tu trámite. ${pending ? `Para orientarte, ${pending.replace(/^(?:Para (?:saber qué opciones tienes|orientarte mejor),\s*)/i, "")}` : "¿Me cuentas por mensaje en qué te puedo ayudar?"}`;
+            return `Gracias, recibí tu archivo. Por ahora no puedo revisar archivos por aquí antes de iniciar tu trámite. ${pending ? `Para orientarte, ${pending.replace(/^(?:Para (?:saber qué opciones tienes|orientarte(?: mejor)?),\s*)+/i, "")}` : "¿Me cuentas por mensaje en qué te puedo ayudar?"}`;
           })()),
       question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "",
     } : null;

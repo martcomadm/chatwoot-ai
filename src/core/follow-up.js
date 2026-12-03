@@ -208,6 +208,11 @@ export class FollowUpService {
       && !ignored.has(String(m.content || "").replace(/\s+/g, " ").trim())
       && !(entry.texts || []).includes(String(m.content || "").replace(/\s+/g, " ").trim()));
     if (humanReplied) return "human_replied";
+    // 3-dic (#12648): lo que el equipo escribe desde Operaciones sale con la cuenta de Mia y no cuenta arriba; se
+    // reconoce por team_messages (la asesora ya le había llamado y escrito, y al día siguiente salió el seguimiento).
+    const conversationId = entry.conversationId ?? conversation?.id;
+    const teamAfter = (this.memories?.get?.(conversationId)?.team_messages || []).some(t => Date.parse(t.at || "") / 1000 >= since);
+    if (teamAfter) return "human_replied";
     return null;
   }
 

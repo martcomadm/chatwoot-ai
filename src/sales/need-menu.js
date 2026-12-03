@@ -47,6 +47,10 @@ export function menuChoiceText(lastReply = "", text = "") {
 // cliente contestó "2" y recibió otra vez "¿Qué te interesa principalmente…?". El número es el plan.
 export function overviewChoiceText(lastReply = "", text = "") {
   if (!/te lo resumo para que elijas|cual te interesa mas, el plan 1/.test(norm(lastReply))) return null;
+  // 3-dic (#12655): "Seguir cotizando para mi pensión" + "Plan 2" en el mismo turno: el último mensaje es su elección
+  // (recibió la recomendación del Plan 1 y luego la explicación del 2).
+  const lines = String(text || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
+  if (lines.length > 1) return overviewChoiceText(lastReply, lines.at(-1));
   const v = norm(text).replace(/[.!,;:]+/g, " ").replace(/\s+/g, " ").trim();
   // 30-nov (#12540): "el de 1.100" / "el de 1,500" / "el de mil cien" eligen por el precio.
   const byPrice = v.replace(/[$\s]/g, " ").replace(/\s+/g, " ").match(/^(?:(?:el|la|plan|opcion|me interesa|quiero|si|ok|okey|va|seria)\s+)*(?:el\s+)?de\s+(1[ .,]?100|1[ .,]?500|mil cien|mil quinientos)(?:\s+(?:pesos|mxn|por favor|porfa|gracias))*$/);
