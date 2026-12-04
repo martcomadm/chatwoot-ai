@@ -81,6 +81,8 @@ const CALL_PATTERNS = [
 export function callRequest(text, lastReply = "") {
   const value = norm(text).replace(/[^a-z0-9n ]+/g, " ").replace(/\s+/g, " ").trim();
   if (!value || /\bno (?:me )?(?:llamen|marquen|quiero llamada)\b/.test(value)) return false;
+  // 4-dic (#12771): "Cuánto me va a costar… quiero que me hablen con claridad" pasó a llamada sin darle el precio.
+  if (/\bme (?:hablen|hables|hable) (?:con claridad|claro|derecho|con la verdad|con sinceridad)\b/.test(value)) return false;
   // 27-nov (#12114, #12393): Mia acababa de pedir el NSS y le mandaron 10 dígitos (al NSS le faltaba uno): no es un
   // teléfono para que le llamen.
   const asksNss = /\b(?:nss|numero de seguridad social|numero de seguro social)\b/.test(norm(lastReply));

@@ -129,7 +129,8 @@ try {
   // seguimiento, que es lo que lee quien se quedó callado después de ver el precio.
   experiments.seed({ slot: "followup:plan:0", name: "1er seguimiento: no pagas hasta comprobar tu alta", bText: FOLLOWUP_PAY_AFTER_B });
   // 2-dic (plan de diciembre, mejora 3): apertura general con precio y beneficio.
-  experiments.seed({ slot: "progressive_opening", name: "Apertura general: con precio y \"no pagas hasta tu alta\"", bText: OPENING_PRICE_B });
+  // 4-dic: se apaga. Con precio en el primer mensaje contestó el 47% (21 de 45) contra 68% de la apertura normal.
+  experiments.retire({ slot: "progressive_opening", bText: OPENING_PRICE_B, by: { username: "mia", name: "Mia (automática)" } });
   experiments.seed({ slot: "ad_opening:no_imss", name: "Apertura \"no cuento con IMSS\": menú numerado", bText: AD_OPENING_NO_IMSS_B });
   const turnLock = new TurnLock(path.join(config.storage.dataDir, "turn-locks"));
   turnLock.prune();

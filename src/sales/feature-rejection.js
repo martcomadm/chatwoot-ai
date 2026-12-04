@@ -6,7 +6,7 @@ function norm(value) {
   return String(value ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
-const FEATURE = "(?:para |por |en )?(?:el |la |lo de |lo del |los )?(?:infonavit|afore|credito|credito infonavit|puntos|vivienda|casa|plan (?:2|dos))";
+const FEATURE = "(?:para |por |en )?(?:el |la |lo de |lo del |los )?(?:infonavit|afore|credito|credito infonavit|puntos|vivienda|casa|plan (?:2|dos)|servicio medico|seguro medico|atencion medica)";
 const REJECTS_FEATURE_RE = new RegExp(`^(?:(?:no|pues|pero|y|ok|bueno|gracias)\\s+)*(?:no\\s+)?(?:me interesa|quiero|necesito|ocupo|busco|me sirve)\\s+${FEATURE}\\b|^(?:(?:pero|y)\\s+)?(?:sin|menos|excepto|nada de)\\s+${FEATURE}\\b|^(?:(?:el|la)\\s+)?(?:infonavit|afore|plan (?:2|dos))\\s+no\\b|\\b(?:lo unico|la unica cosa|solo)\\s+(?:que|q|k)\\s+no\\s+(?:quiero|me interesa|necesito|ocupo)\\s+(?:es\\s+)?${FEATURE}\\b`);
 
 // Algún renglón pide AFORE sin negarlo ("aportaciones al Afore").
@@ -36,6 +36,8 @@ function rejectsFeatureLine(text = "") {
   if (!REJECTS_FEATURE_RE.test(value)) return null;
   // "No me interesa" a secas o "no me interesa nada" sí es una despedida: lo maneja customer-deferral.
   if (/\b(?:nada|ninguno|ninguna)\b/.test(value)) return null;
+  // 4-dic (#12760): "No me interesa el servicio médico" (busca su pensión) recibió "gracias por tu tiempo" o nada.
+  if (/\b(?:servicio|seguro|atencion) medic[ao]\b/.test(value)) return "medical";
   if (/\bafore\b/.test(value) && !/\binfonavit\b/.test(value)) return "afore";
   if (/\bplan (?:2|dos)\b/.test(value)) return "plan_2";
   return "infonavit";
@@ -64,6 +66,9 @@ export function featureRejectionDecision(memory = {}, combinedText = "") {
   // así que es el Plan 2 (incluye AFORE e INFONAVIT; no hay un plan solo con AFORE). Antes se le ofrecía el Plan 1.
   if (kind === "infonavit" && wantsAfore(combinedText)) {
     return { reply: "Entendido. Como sí te interesa que se aporte a tu AFORE, el plan que te conviene es el Plan 2, de $1,500 MXN mensuales: incluye servicio médico del IMSS, semanas cotizadas y aportaciones a tu AFORE. Los puntos INFONAVIT vienen incluidos en el mismo plan aunque no los uses; no manejamos un plan solo con AFORE. ¿Quieres que te explique cómo funciona?", question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", rejected_feature: kind, plan: "plan_2" };
+  }
+  if (kind === "medical") {
+    return { reply: "Entendido. El servicio médico ya viene incluido en los dos planes; lo que te ayuda para tu pensión es que con nosotros sigues sumando semanas cotizadas ante el IMSS. Para eso el Plan 1, de $1,100 MXN mensuales, es suficiente. ¿Quieres que revisemos cuánto te falta para pensionarte?", question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", rejected_feature: kind, plan: "plan_1" };
   }
   const reply = kind === "infonavit"
     ? "Entendido, no hay problema. Si lo que buscas es servicio médico y seguir sumando semanas, el Plan 1 de $1,100 MXN mensuales es suficiente: incluye servicio médico del IMSS y semanas cotizadas. El Plan 2 solo conviene si además quieres aportar a tu AFORE. ¿Quieres que iniciemos tu trámite con el Plan 1?"

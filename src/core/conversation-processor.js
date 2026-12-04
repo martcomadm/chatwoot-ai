@@ -160,7 +160,8 @@ export function undotted(text = "") {
   const dotted = (value.match(/[\p{L}\d]\.[\p{L}\d]/gu) || []).length;
   const spaces = (value.match(/ /g) || []).length;
   if (dotted < 3 || spaces >= dotted) return value;
-  return value.replace(/([\p{L}\d])\.(?=[\p{L}\d])/gu, "$1 ");
+  // 4-dic (#12737): ".cuado.niegatiba…", "pesion...en.ese", " .que": también el punto al inicio de palabra.
+  return value.replace(/([\p{L}\d])\.(?=[\p{L}\d])/gu, "$1 ").replace(/(\.{2,})(?=\p{L})/gu, "$1 ").replace(/(^|\s)\.(?=\p{L})/gu, "$1");
 }
 
 // ¿La respuesta explica a fondo un plan? Devuelve "plan_1" | "plan_2" | null.

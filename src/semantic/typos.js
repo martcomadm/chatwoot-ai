@@ -28,9 +28,14 @@ const FIXES = [
   [/\bk(?=\s+(?:precios?|costo|cuesta|sale|vale)\b)/gi, "que"],
   [/\bkisiera\b/gi, "quisiera"],
   [/\bpen[cs]ionarme\b/gi, "pensionarme"],
+  // 4-dic (#12737, #12754): ".cuado.niegatiba.la.pesion… que asemo para pesionar", "para pensinarme".
+  [/\bpesi[oó][nm]\b/gi, "pensión"],
+  [/\b(?:pesionar|pensinar|pencionar|pesinar)(me|se|nos)?\b/gi, "pensionar$1"],
+  [/\bnie?gatib?v?a\b/gi, "negativa"],
+  [/\bcuado\b(?=\s+(?:me|te|se|la|el|lo|ya|no|tengo|empiezo|inicio|pago|niegan|negativa))/gi, "cuando"],
   [/\b(?:i fonavit|imfonavit|infonavid|infonabit|imfonabit)\b/gi, "infonavit"],
   // "Solo servicuo", "Solo segurk medici" (caso real 27-oct).
-  [/\bservicuo\b/gi, "servicio"],
+  [/\bservic[uj]o\b/gi, "servicio"],
   [/\bsegur[ko]\s+medic[io]\b/gi, "seguro medico"],
 ];
 

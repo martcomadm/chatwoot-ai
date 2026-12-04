@@ -7,6 +7,8 @@ export const FACT_LOCKED_TYPES = new Set([
   "voice_note_ok",
   // 3-dic: "creí que era para pensiones".
   "pension_purpose",
+  // 4-dic: "¿puedo sacar el fondo de Infonavit?".
+  "infonavit_withdrawal",
   "credit_payment", "advice_cost", "afore_withdrawal", "business_hours", "infonavit_credit_eligibility", "afore_statement", "pension_already_granted",
   "pension_amount", "office_visit", "company_workers", "invoice", "registration_how",
   "missing_weeks",

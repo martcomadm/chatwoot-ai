@@ -1,6 +1,6 @@
 import { detectScheduledStart, SCHEDULE_OFFER_MARK } from "./scheduled-start.js";
 import { saysStart } from "./commitment-flow.js";
-import { hasActiveInfonavitCredit } from "./infonavit-credit.js";
+import { hasActiveInfonavitCredit, confirmsInfonavitCredit } from "./infonavit-credit.js";
 import { negatesCommitment } from "./commitment-negation.js";
 import { confirmsStart, genericInterest } from "./start-confirmation.js";
 import { detectDeferral } from "./customer-deferral.js";
@@ -154,7 +154,7 @@ export function analyzeNextSale(text, memory = {}) {
   const value = norm(text);
   const previous = memory.sales_cycle || {};
   // Con crédito INFONAVIT activo nunca se recomienda ni se elige el Plan 2.
-  const infonavitCredit = Boolean(previous.infonavit_credit) || hasActiveInfonavitCredit(text);
+  const infonavitCredit = Boolean(previous.infonavit_credit) || hasActiveInfonavitCredit(text) || confirmsInfonavitCredit(text, memory.ultima_respuesta_agente);
   const noPlan2 = p => (infonavitCredit && p === "plan_2" ? "plan_1" : p);
   const detectedPlan = noPlan2(detectPlanPreference(value));
   const explicitSelection = noPlan2(detectExplicitPlanSelection(value));

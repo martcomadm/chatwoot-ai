@@ -11,6 +11,8 @@ function norm(value) {
 
 // "cuanto" aparece seguido como error de dedo de "cuento" ("no cuánto con dinero").
 const NO_MONEY_RE = [
+  // 4-dic (#12793): "Lo que pasa que no alcanzo a cubrir esa cantidad mensualmente" recibió la despedida.
+  /\bno (?:alcanzo|alcanzaria|llego|me alcanza|me alcanzaria) (?:a |para )(?:cubrir|pagar|juntar|completar)\b|\bno me alcanza para\b/,
   // "Tengo algunos gastos que cubrir en esta quincena… tengo que revisar mi presupuesto" (13-nov, #11692).
   /\btengo\s+(?:algunos|unos|varios|muchos)\s+gastos\b|\b(?:revisar|checar|acomodar|ajustar|organizar)\s+(?:mi|mis|el)\s+(?:presupuesto|gastos|finanzas)\b/,
   /\bno (?:cuento|cuanto|tengo|traigo|dispongo)(?: ahorita| ahora| por ahora)?(?: con)? (?:el |la |los )?(?:dinero|recurso|recursos|lana|varo|fondos|presupuesto|para pagar|para pagarlo|forma de pagar|forma de pago|como pagar)\b/,
@@ -83,7 +85,8 @@ const LATER_RE = [
   /\b(?:estoy|ando|estamos)\s+(?:checando|buscando|juntando|revisando|reuniendo|sacando)\s+(?:los\s+|mis\s+|las\s+)?(?:documentos|papeles|datos|requisitos)\b|\b(?:checo|busco|junto|reviso|saco)\s+(?:los\s+|mis\s+)?(?:papeles|documentos)\b/,
   // "En otro momento, gracias" (caso real 27-oct: quedó sin respuesta).
   /\ben otro momento\b/,
-  /\bestoy en espera de\b|\btodavia no (?:lo )?(?:decido|se|tengo)\b|\bno gracias,? (?:despues|luego|mas adelante)\b/,
+  // 4-dic (#12813): "estoy en espera de un documento que envié a…" dentro de un relato no es posponer el trámite.
+  /\bestoy en espera de\b(?!\s+(?:un|una|el|la|los|las|mi|mis)\s+(?:documento|documentos|respuesta|resolucion|oficio|carta|dictamen|tramite)\b)|\btodavia no (?:lo )?(?:decido|se|tengo)\b|\bno gracias,? (?:despues|luego|mas adelante)\b/,
   // Casos reales 23 al 26-oct: "Mari estoy viendo opciones", "Estoy revisando la opción", "Ok déjeme, checar
   // mañana lo decido", "les voy a llamar… el próximo mes", "al próximo mes me contacto", "Dame una hora y mando todo".
   /\b(?:estoy|estamos|ando)\s+(?:viendo|revisando|checando|comparando|analizando)\s+(?:las\s+|la\s+|otras\s+)?(?:opciones|opcion|precios|alternativas|informacion)\b/,

@@ -123,6 +123,13 @@ export class ExperimentStore {
     catch (error) { console.error("NEXT: no se pudo iniciar la prueba A/B:", error.message); return null; }
   }
 
+  // Apaga desde el código una prueba que ya dio resultado: gana el texto original (A) y no se vuelve a sembrar.
+  retire({ slot, bText, by = null }) {
+    const item = this.active(slot);
+    if (!item || item.b_text !== bText) return null;
+    return this.finish(item.id, "A", by);
+  }
+
   finish(id, winner, by = null) {
     const item = this.state.items.find(i => i.id === id);
     if (!item || item.status !== "active") throw new Error("Esa prueba no está activa");

@@ -34,6 +34,15 @@ export function hasActiveInfonavitCredit(text = "") {
   return ACTIVE_RE.some(re => re.test(v));
 }
 
+// 4-dic (#12792): Mia dijo "si tienes un crédito INFONAVIT activo, el Plan 2 no aplica" y contestó "si está activo…":
+// recibió la recomendación del Plan 2. Solo cuenta si Mia acababa de hablar del crédito.
+export function confirmsInfonavitCredit(text = "", lastReply = "") {
+  if (!/\bcredito\s+(?:infonavit|fovissste|hipotecario)\b|\bcredito\b.{0,30}\b(?:infonavit|activo)\b/.test(norm(lastReply))) return false;
+  const v = norm(text).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  if (/\b(?:no|ya no|ya (?:lo|la) (?:pague|liquide|termine))\b/.test(v.split(" ").slice(0, 4).join(" "))) return false;
+  return /^(?:si|asi es|correcto|efectivamente|claro)?\s*(?:si\s+)?(?:esta|lo tengo|sigue|tengo (?:uno|un credito)(?: activo)?|lo estoy pagando|estoy pagando|lo sigo pagando|aun lo pago|todavia lo pago)\s*(?:activo|vigente)?\b/.test(v) && !/\bno esta activo\b/.test(v);
+}
+
 export function hasInfonavitCredit(memory = {}) {
   return Boolean(memory?.sales_cycle?.infonavit_credit);
 }

@@ -9,7 +9,7 @@ function norm(value) {
 const MEDICAL = /\b(servicio medico|seguro medico|atencion medica|consultas|medicinas|medicamentos?|hospital|maternidad|guarderia|beneficiarios?|diabetes|diabetic[oa]|hipertens\w*|cirugia|tratamiento medico)\b|(?<!\bno\s)\b(?:estoy|ando|soy|esta|me siento)\s+(?:muy\s+)?enferm[oa]\b|\b(?:tengo|padezco)\s+(?:una\s+|varias\s+)?enfermedad(?:es)?\b|\bme\s+(?:van a|tienen que)\s+operar\b|\b(?:tener|quiero|necesito|ocupo|busco|lo primero|por lo pronto)\s+(?:tener\s+)?(?:mi\s+|un\s+|el\s+)?seguro\b(?!\s+(?:de|para)\s+(?:auto|carro|coche|vida))|\bpara (?:poder )?consultar(?:me)?\b|^(?:solo\s+)?(?:el\s+)?(?:servicio|seguro)(?:\s+(?:solo|nada mas|nomas))?$/;
 const WEEKS = /\b(semanas|cotizar|cotizando|seguir cotizando|recuperar semanas|continuar semanas)\b/;
 const AFORE_INFONAVIT = /\b(afore|infonavit|credito de vivienda|credito infonavit|puntos infonavit|vivienda)\b/;
-const RETIREMENT = /\b(pension\w*|pensionar\w*|retiro|jubilar\w*|jubilacion)\b/;
+const RETIREMENT = /\b(pension\w*|pensinar\w*|pensionar\w*|retiro|jubilar\w*|jubilacion)\b/;
 
 export function deriveCommercialNeed(text, previous = {}) {
   // 17-nov: "Tener cervicio medico" (#11771) no se reconocía y se le volvió a preguntar qué buscaba.
