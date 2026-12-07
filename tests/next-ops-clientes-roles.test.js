@@ -57,3 +57,20 @@ test("Clientes: puede dejar nota interna (el botón del panel del expediente)", 
   const ui = fs.readFileSync(new URL("../src/operations/ui/app.client.js", import.meta.url), "utf8");
   assert.match(ui, /Conversación con el cliente<\/h3><span class="chat-head-actions">\$\{noteButton\(\)\}/);
 });
+
+test("Clientes: Supervisión y Admin ven todos los casos asignados, con filtro y resumen por responsable", async () => {
+  const { canSeeClients, visibleQueues } = await import("../src/operations/access/areas.js");
+  for (const user of [{ areas: ["supervision"] }, { areas: ["admin"] }]) {
+    assert.ok(canSeeClients(user), JSON.stringify(user));
+    assert.ok(visibleQueues(user).includes("completed"), JSON.stringify(user));
+  }
+  const ui = fs.readFileSync(new URL("../src/operations/ui/app.client.js", import.meta.url), "utf8");
+  // Entran viendo todos, no solo "Míos".
+  assert.match(ui, /if \(sup && !state\.clientFilterSet\) \{ f\.clientAssignee = "all"/);
+  // Selector de responsable y tabla de resumen por persona.
+  assert.match(ui, /data-client-person aria-label="Responsable"/);
+  assert.match(ui, /aria-label="Clientes por responsable"/);
+  assert.match(ui, /f\.clientAssignee\.startsWith\("u:"\) && who !== f\.clientAssignee\.slice\(2\)/);
+  // El contador del menú cuenta todos los clientes vencidos o por vencer.
+  assert.match(ui, /me\.can\?\.supervise \|\| sale\.billing\?\.assignee\?\.username === me\.user\.username/);
+});

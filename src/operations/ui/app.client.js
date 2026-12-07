@@ -448,7 +448,7 @@ function renderShell() {
       count = late ? `<span class="nav-count alert" title="${late} atrasados o con incidencia">${items.length}</span>` : `<span class="nav-count">${items.length}</span>`;
     }
     if (area.key === "clientes") {
-      const mine = clientSales().filter(sale => sale.billing?.assignee?.username === me.user.username);
+      const mine = clientSales().filter(sale => me.can?.supervise || sale.billing?.assignee?.username === me.user.username);
       const due = mine.filter(sale => ["overdue", "due_soon"].includes(sale.billing?.status)).length;
       count = due ? `<span class="nav-count alert" title="${due} con pago vencido o por vencer">${due}</span>` : "";
     }
@@ -541,9 +541,13 @@ function renderClients(view) {
   const all = clientSales();
   const search = String(f.search || "").toLowerCase();
   const rank = { overdue: 0, due_soon: 1, ok: 2 };
+  const sup = Boolean(state.me.can.supervise);
+  // 7-dic: Supervisión y Admin entran viendo todos y pueden filtrar por responsable.
+  if (sup && !state.clientFilterSet) { f.clientAssignee = "all"; state.clientFilterSet = true; }
   const items = all.filter(sale => {
     const who = sale.billing?.assignee?.username || null;
     if (f.clientAssignee === "me" && who !== me) return false;
+    if (f.clientAssignee.startsWith("u:") && who !== f.clientAssignee.slice(2)) return false;
     if (f.clientAssignee === "none" && who) return false;
     if (f.clientStatus !== "all" && sale.billing?.status !== f.clientStatus) return false;
     if (search && ![sale.sale_id, sale.customer?.nombre, sale.customer?.telefono, sale.customer?.curp, sale.customer?.nss].some(v => String(v || "").toLowerCase().includes(search))) return false;
@@ -553,6 +557,20 @@ function renderClients(view) {
   const soon = all.filter(s => s.billing.status === "due_soon").length;
   const summary = [`${all.length} clientes`, overdue ? `${overdue} con pago vencido` : null, soon ? `${soon} por vencer` : null].filter(Boolean).join(", ");
   view.style.setProperty("--area", areaVar("clientes"));
+  // Resumen por responsable (Supervisión/Admin): cuántos clientes lleva cada quien y cuántos están vencidos o por vencer.
+  const byPerson = new Map();
+  for (const sale of all) {
+    const key = sale.billing?.assignee?.username || "";
+    const row = byPerson.get(key) || { key, name: sale.billing?.assignee?.name || "Sin asignar", total: 0, overdue: 0, soon: 0, reminders: 0 };
+    row.total++;
+    if (sale.billing.status === "overdue") row.overdue++;
+    if (sale.billing.status === "due_soon") row.soon++;
+    row.reminders += (sale.billing.reminders || []).filter(r => Date.now() - Date.parse(r.at) < 7 * 864e5).length;
+    byPerson.set(key, row);
+  }
+  const people = [...byPerson.values()].sort((a, b) => b.overdue - a.overdue || b.soon - a.soon || a.name.localeCompare(b.name));
+  const personFilter = sup ? `<select class="input" data-client-person aria-label="Responsable" style="max-width:220px"><option value="all" ${f.clientAssignee === "all" ? "selected" : ""}>Todos los responsables</option><option value="none" ${f.clientAssignee === "none" ? "selected" : ""}>Sin asignar</option>${people.filter(p => p.key).map(p => `<option value="u:${esc(p.key)}" ${f.clientAssignee === `u:${p.key}` ? "selected" : ""}>${esc(p.name)} (${p.total})</option>`).join("")}</select>` : "";
+  const summaryTable = sup && people.length ? `<div class="queue" role="table" aria-label="Clientes por responsable" style="margin-bottom:16px"><div class="queue-row queue-head" role="row"><span>Responsable</span><span>Clientes</span><span>Vencidos</span><span>Por vencer</span><span>Recordatorios (7 días)</span><span></span></div>${people.map(p => `<button class="queue-row" role="row" data-client-person-row="${esc(p.key ? `u:${p.key}` : "none")}"><span class="cell-customer"><strong>${esc(p.name)}</strong></span><span>${p.total}</span><span>${p.overdue ? `<span class="tag bad">${p.overdue}</span>` : "0"}</span><span>${p.soon ? `<span class="tag warn">${p.soon}</span>` : "0"}</span><span>${p.reminders}</span><span class="muted">Ver sus clientes</span></button>`).join("")}</div>` : "";
   const head = `<div class="queue-row queue-head" role="row"><span>Cliente</span><span>Próximo pago</span><span>Plan</span><span>Último recordatorio</span><span>Responsable</span><span>Pagos registrados</span></div>`;
   const rows = items.map(sale => {
     const b = sale.billing;
@@ -569,10 +587,11 @@ function renderClients(view) {
   setViewHtml(view, `
     ${pageHead("clientes", "Clientes", AREA_INTRO.clientes, `<p class="muted" style="margin:0">${esc(summary)}</p>`)}
     <div class="toolbar">
-      ${segmented("clientAssignee", f.clientAssignee, [["me", "Míos"], ["all", "Todos"], ["none", "Sin asignar"]])}
+      ${sup ? personFilter : segmented("clientAssignee", f.clientAssignee, [["me", "Míos"], ["all", "Todos"], ["none", "Sin asignar"]])}
       ${segmented("clientStatus", f.clientStatus, [["all", "Todos"], ["overdue", "Vencidos"], ["due_soon", "Por vencer"], ["ok", "Al corriente"]])}
       <input class="input" type="search" placeholder="Buscar nombre, folio, CURP, NSS, teléfono" value="${esc(f.search)}" data-search aria-label="Buscar clientes">
     </div>
+    ${summaryTable}
     <div class="queue" role="table" aria-label="Clientes">${items.length ? head + rows : `<div class="empty"><strong>Sin clientes con estos filtros</strong>Aquí aparecen los expedientes completados (pago validado por Cobranza).</div>`}</div>`);
 }
 
@@ -2464,6 +2483,8 @@ function handleNotify(n) {
 
 // ── Eventos de la interfaz ─────────────────────────────────────────────
 document.addEventListener("click", async event => {
+  const personRow = event.target.closest("[data-client-person-row]");
+  if (personRow) { state.filter.clientAssignee = personRow.dataset.clientPersonRow; return renderView(); }
   const target = event.target.closest("[data-feedback-filter], [data-go], [data-note], [data-note-filter], [data-note-act], [data-act], [data-sale], [data-sale-act], [data-filter], [data-flow], [data-sale-link], [data-admin-tab], [data-user-act], [data-settings-act], [data-case], [data-case-act], [data-case-filter], [data-open-sale], [data-mia-chat], [data-mia-act], [data-mia-filter], [data-mia-days], [data-mia-sort], [data-mia-page], [data-answer-act], [data-answers-tab], [data-rate]");
   if (!target) return;
   if (target.dataset.go) return go(target.dataset.go);
@@ -2511,6 +2532,9 @@ document.addEventListener("change", event => {
   // Aprendizaje semanal: elegir otra semana.
   const pick = event.target.closest("select[data-weekly-pick]");
   if (pick) { state.weeklyId = pick.value || null; renderView(); }
+  // 7-dic: Clientes — Supervisión filtra por responsable.
+  const person = event.target.closest("select[data-client-person]");
+  if (person) { state.filter.clientAssignee = person.value; renderView(); }
 });
 
 // Redibuja una vista sin quitar el buscador que se está usando (12-nov): el mismo <input> se queda en su lugar,
