@@ -113,3 +113,20 @@ test("#12882: los seguimientos automáticos no salen antes de las 9:00 (hora del
   assert.equal(svc.canSendNow(new Date("2026-12-06T14:59:00Z")), false, "8:59 a.m.");
   assert.equal(svc.canSendNow(new Date("2026-12-06T15:00:00Z")), true, "9:00 a.m.");
 });
+
+test("#12875: con la pensión en trámite no se afilia (debe seguir dado de baja), regla confirmada 7-dic", () => {
+  for (const t of [
+    "Yo ya estaba asegurado por parte de mi trabajo pero como estoy solitando mi pensión me quitaron el seguro asta que me llegue mi pensión mi pregunta es que si puedo pagar el seguro mientras para seguir recibiendo atención médica en el seguro",
+    "Por ahora no estoy trabajando por qué me dijeron que no debo de estar trabajando para poder solicitar mi pensión digame puedo pagar el seguro por mi cuenta para poder recibir atención médica",
+    "Mi pensión está en trámite, ¿me puedo afiliar mientras?",
+  ]) {
+    const r = detectDirectRequest(fixCommonTypos(t));
+    assert.equal(r?.answerKey, "pension_in_process", t);
+  }
+  const answer = directAnswerText({ answerKey: "pension_in_process" });
+  assert.match(answer, /dado de baja/);
+  assert.match(answer, /perder/);
+  assert.doesNotMatch(answer, /\$1,100|Plan 1|iniciemos/);
+  // Quien quiere sumar semanas PARA pensionarse después sigue con la venta normal.
+  assert.notEqual(detectDirectRequest("Quiero seguir cotizando para mi pensión")?.answerKey, "pension_in_process");
+});
