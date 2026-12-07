@@ -161,6 +161,13 @@ try {
   for (const emitter of [saleStore, opsNotifier, caseStore]) emitter?.setMaxListeners?.(500);
   const customerService = new CustomerService({ store: caseStore, users: opsUsers, chatwoot, notifier: opsNotifier, isOpen: () => processor.inSchedule(), autoCases: false });
   customerService.start();
+  // 7-dic: al validar el pago, en Chatwoot la conversación se asigna a quien inició la captura (o a su responsable de
+  // Clientes si ya se cambió).
+  workflowBridge.resolveCaptureAgent = sale => {
+    const username = sale?.billing?.assignee?.username || sale?.capture?.assigned_to;
+    const user = username ? opsUsers.get(username) : null;
+    return user?.active ? Number(user.chatwoot_agent_id || 0) : 0;
+  };
   // 7-dic: a Atención a Clientes solo entran los casos que una persona manda con el botón. Los clientes completados
   // (pago validado) los sigue Captura en la pestaña Clientes.
   // Revisión de semanas: con los capturistas (2-nov).

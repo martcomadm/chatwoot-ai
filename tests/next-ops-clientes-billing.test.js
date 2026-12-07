@@ -117,7 +117,7 @@ test("Captura ve los completados, tiene la pestaña Clientes y las acciones de c
   assert.deepEqual(extraAreasFor({ areas: ["captura"] }).map(a => a.key), ["clientes"]);
   assert.deepEqual(extraAreasFor({ areas: ["supervision"] }).map(a => a.key), ["clientes"]);
   assert.deepEqual(extraAreasFor({ areas: ["atencion"] }), []);
-  for (const action of ["billing/remind", "billing/payment", "billing/day", "billing/assign"]) assert.equal(ACTION_AREAS[action], "captura", action);
+  for (const action of ["billing/remind", "billing/payment", "billing/day", "billing/assign"]) assert.deepEqual(ACTION_AREAS[action], ["captura", "clientes"], action);
 });
 
 test("Atención a Clientes ya no recibe el caso de la venta completada", () => {

@@ -10,6 +10,8 @@ export const AREAS = Object.freeze([
   { key: "validacion", label: "Validación", queue: "validation" },
   { key: "vigencia", label: "Vigencia", queue: "validity" },
   { key: "cobranza", label: "Cobranza", queue: "payment" },
+  // 7-dic: seguimiento y cobro mensual de clientes completados (pestaña Clientes). Captura también tiene acceso.
+  { key: "clientes", label: "Clientes", queue: null },
   { key: "atencion", label: "Atención a Clientes", queue: null },
   { key: "observador", label: "Observador", queue: null },
   // 10-nov: solo Chats de Mia (ver y calificar 👍/👎) y Respuestas de Mia (enseñar y corregir). Sin expedientes,
@@ -66,16 +68,17 @@ export const ACTION_AREAS = Object.freeze({
   "supervision/drop": ["supervision", "cobranza"],
   "supervision/reactivate": ["supervision", "cobranza"],
   // 7-dic: pestaña Clientes (cobro mensual de completados), la lleva Captura.
-  "billing/remind": "captura",
-  "billing/payment": "captura",
-  "billing/day": "captura",
-  "billing/assign": "captura",
+  "billing/remind": ["captura", "clientes"],
+  "billing/payment": ["captura", "clientes"],
+  "billing/day": ["captura", "clientes"],
+  "billing/assign": ["captura", "clientes"],
 });
 
 // 7-dic: pestañas que no son un área de usuario. "Clientes" (después de Cobranza): quien es de Captura (y
 // Supervisión/Admin) da seguimiento a los clientes completados.
+export const canSeeClients = user => hasArea(user, "clientes") || hasArea(user, "captura");
 export function extraAreasFor(user) {
-  return hasArea(user, "captura") ? [{ key: "clientes", label: "Clientes", queue: null }] : [];
+  return canSeeClients(user) ? [{ key: "clientes", label: "Clientes", queue: null }] : [];
 }
 
 export function normalizeAreas(input) {
@@ -84,7 +87,7 @@ export function normalizeAreas(input) {
 }
 
 // Supervisión ve y trabaja todas las áreas operativas y Atención a Clientes (27-oct); Admin, todo.
-export const SUPERVISED_AREAS = Object.freeze(["captura", "validacion", "vigencia", "cobranza", "atencion"]);
+export const SUPERVISED_AREAS = Object.freeze(["captura", "validacion", "vigencia", "cobranza", "clientes", "atencion"]);
 
 export function hasArea(user, area) {
   const areas = user?.areas || [];
@@ -102,7 +105,7 @@ export function visibleQueues(user) {
   // Cobranza también ve los completados (para dar de baja a quien deja de pagar) y las bajas por falta de pago.
   if ((user?.areas || []).includes("cobranza")) queues.push("completed", "dropped", "cancelled");
   // 7-dic: Captura da seguimiento a los clientes completados (pestaña Clientes).
-  if ((user?.areas || []).includes("captura")) queues.push("completed");
+  if ((user?.areas || []).includes("captura") || (user?.areas || []).includes("clientes")) queues.push("completed");
   return [...new Set(queues)];
 }
 

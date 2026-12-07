@@ -163,7 +163,7 @@ function todayISO(offsetDays = 0) {
 }
 function defaultRange() { return { from: todayISO(-6), to: todayISO(0) }; }
 // Supervisión ve y trabaja todas las áreas operativas y Atención a Clientes (27-oct); Admin, todo.
-function hasArea(area) { const areas = state.me?.user?.areas || []; return areas.includes("admin") || areas.includes(area) || (areas.includes("supervision") && ["captura", "validacion", "vigencia", "cobranza", "atencion"].includes(area)); }
+function hasArea(area) { const areas = state.me?.user?.areas || []; return areas.includes("admin") || areas.includes(area) || (areas.includes("supervision") && ["captura", "validacion", "vigencia", "cobranza", "clientes", "atencion"].includes(area)); }
 function actorName(actor) {
   if (!actor) return "Sistema";
   return actor.name || actor.username;
@@ -867,7 +867,7 @@ function areaActions(sale) {
     if (sale.status === "payment_issue") add("payment-reopen", "Reabrir pago", "primary");
   }
   // 7-dic: Clientes — cobro mensual de completados (Captura).
-  if (sale.queue === "completed" && sale.billing && hasArea("captura")) {
+  if (sale.queue === "completed" && sale.billing && (hasArea("captura") || hasArea("clientes"))) {
     add("billing-remind", "Recordar pago", "primary");
     add("billing-payment", "Registrar pago del mes");
     add("billing-day", "Cambiar día de pago");
@@ -1208,7 +1208,7 @@ async function saleAction(action) {
     }
     case "billing-assign": {
       let people = [];
-      try { people = (await api("/operations/api/people?area=captura")).items || []; } catch {}
+      try { people = (await api("/operations/api/people?area=clientes")).items || []; } catch {}
       const data = await ask({ title: "Cambiar responsable", fields: [{ name: "username", label: "Responsable", type: "select", value: sale.billing?.assignee?.username || "", options: [["", "Sin asignar"], ...people.map(u => [u.username, u.name])] }], confirm: "Guardar", area });
       if (data) done = await post("billing/assign", data, "Responsable actualizado");
       break;

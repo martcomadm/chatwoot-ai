@@ -41,7 +41,8 @@ export class ChatwootWorkflowBridge{
         const rawLabels=conversation?.labels||conversation?.meta?.labels||[];
         const labels=rawLabels.map(item=>typeof item==="string"?item:item?.title||item?.name).filter(Boolean);
         const teamId=Number(conversation?.meta?.team?.id||conversation?.team?.id||0);
-        if(labels.includes("completado")&&teamId===this.customerServiceTeamId)continue;
+        // 7-dic: con la etiqueta ya puesta no se toca (ahora puede estar asignada a quien capturó, no al equipo).
+        if(labels.includes("completado"))continue;
         await this.completeHumanHandoff(conversationId,sale);
         await this.record(conversationId,"completed_handoff_reconciled",{sale_id:sale.sale_id,team_id:this.customerServiceTeamId});
       }catch(error){
@@ -70,6 +71,21 @@ export class ChatwootWorkflowBridge{
     }
   }
   async completeHumanHandoff(conversationId,sale){
+    // 7-dic: el cliente completado lo sigue quien inició su captura (pestaña Clientes): se le asigna en Chatwoot.
+    // Si no tiene ID de Chatwoot, se queda con el equipo de Atención como antes.
+    const agentId=Number(this.resolveCaptureAgent?.(sale)||0);
+    if(agentId){
+      try{
+        await this.labels?.finalizeForCustomerService(conversationId);
+        await this.chatwoot.assignConversation(conversationId,agentId);
+        await this.record(conversationId,"completed_handoff",{sale_id:sale.sale_id,label:"completado",agent_id:agentId});
+        return;
+      }catch(error){
+        await this.record(conversationId,"completed_handoff_failed",{sale_id:sale.sale_id,agent_id:agentId,error:error.message});
+        console.error("NEXT no pudo asignar el expediente completado a quien capturó:",error);
+        return;
+      }
+    }
     if(!this.customerServiceTeamId){await this.record(conversationId,"completed_handoff_skipped",{sale_id:sale.sale_id,reason:"customer_service_team_not_configured"});console.warn("NEXT completó expediente pero CUSTOMER_SERVICE_TEAM_ID no está configurado.");return;}
     try{
       await this.labels?.finalizeForCustomerService(conversationId);

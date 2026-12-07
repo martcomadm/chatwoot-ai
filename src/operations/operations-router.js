@@ -17,7 +17,7 @@ import { RETURN_TARGETS } from "./workflow-engine.js";
 import { openSaleFromChat, canMoveMiaChat, MOVE_TARGETS } from "./manual-sale.js";
 import { billingView, REMINDER_TEMPLATES } from "./client-billing.js";
 import { sendPaymentReminder } from "./client-billing-service.js";
-import { extraAreasFor, AREAS, ACTION_AREAS, QUEUE_LABELS, areaForQueue, canLeaveNote, canRequestCall, canRunAction, canSeeSale, hasArea, normalizeAreas, seesAllQueues, visibleQueues } from "./access/areas.js";
+import { extraAreasFor, canSeeClients, AREAS, ACTION_AREAS, QUEUE_LABELS, areaForQueue, canLeaveNote, canRequestCall, canRunAction, canSeeSale, hasArea, normalizeAreas, seesAllQueues, visibleQueues } from "./access/areas.js";
 import { LoginThrottle, REQUEST_HEADER, actorOf, clearSessionCookie, createAuthenticator, requireArea, requireUser, sessionCookie } from "./access/auth.js";
 import { normalizeUsername } from "./access/user-store.js";
 import { CASE_KIND_LABELS, CASE_STATUS_LABELS } from "./customer-service/case-store.js";
@@ -164,7 +164,7 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
     res.json({
       user,
       unread_notifications: notifier?.inbox?.unread?.(user.username) || 0,
-      areas: [...AREAS.filter(area => !["calidad", "chats_mia"].includes(area.key) && hasArea(user, area.key)).flatMap(area => area.key === "cobranza" ? [{ ...area }, ...extraAreasFor(user)] : [{ ...area }]), ...(!hasArea(user, "cobranza") ? extraAreasFor(user) : []), ...(canSeeMiaChats(user) ? [{ key: "chats", label: "Chats de Mia", queue: null }] : []), ...(canTeachMia(user) ? [{ key: "respuestas", label: "Respuestas de Mia", queue: null }] : [])],
+      areas: [...AREAS.filter(area => !["calidad", "chats_mia", "clientes"].includes(area.key) && hasArea(user, area.key)).flatMap(area => area.key === "cobranza" ? [{ ...area }, ...extraAreasFor(user)] : [{ ...area }]), ...(!hasArea(user, "cobranza") ? extraAreasFor(user) : []), ...(canSeeMiaChats(user) ? [{ key: "chats", label: "Chats de Mia", queue: null }] : []), ...(canTeachMia(user) ? [{ key: "respuestas", label: "Respuestas de Mia", queue: null }] : [])],
       visible_queues: visibleQueues(user),
       queue_labels: QUEUE_LABELS,
       can: {
@@ -814,11 +814,11 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
   router.post(salePath("billing/day"), areaAction("billing/day", (req, body) => workflow.setBillingDay(req.params.id, body)));
   router.post(salePath("billing/assign"), areaAction("billing/assign", (req, body) => {
     const target = body.username ? users.get(body.username) : null;
-    if (body.username && (!target || !target.active || !hasArea(target, "captura"))) throw new Error("El responsable debe ser alguien activo de Captura");
+    if (body.username && (!target || !target.active || !(target.areas || []).some(a => ["captura", "clientes"].includes(a)))) throw new Error("El responsable debe ser alguien activo de Captura o de Clientes");
     return workflow.assignBilling(req.params.id, { username: target?.username || null, name: target?.name || null, by: body.by });
   }));
   router.post(salePath("billing/remind"), async (req, res) => {
-    if (!canRunAction(req.opsUser, "billing/remind")) return res.status(403).json({ error: "Esta acción corresponde a Captura", code: "forbidden" });
+    if (!canRunAction(req.opsUser, "billing/remind")) return res.status(403).json({ error: "Esta acción corresponde a Captura o Clientes", code: "forbidden" });
     const sale = visibleSale(req, res);
     if (!sale) return;
     try {
@@ -872,7 +872,9 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
   router.get("/operations/api/people", (req, res) => {
     const area = String(req.query.area || "");
     // 7-dic: Captura también ve a la gente de Captura (cambiar responsable en Clientes).
-    if (!hasArea(req.opsUser, "supervision") && !(area === "captura" && hasArea(req.opsUser, "captura"))) return res.status(403).json({ error: "Sin permiso", code: "forbidden" });
+    if (!hasArea(req.opsUser, "supervision") && !(area === "clientes" && canSeeClients(req.opsUser))) return res.status(403).json({ error: "Sin permiso", code: "forbidden" });
+    // 7-dic: responsables de Clientes = gente de Captura o con el rol Clientes.
+    if (area === "clientes") return res.json({ items: users.list().filter(user => user.active && (user.areas.includes("clientes") || user.areas.includes("captura"))).map(user => ({ username: user.username, name: user.name, areas: user.areas })) });
     res.json({ items: users.list().filter(user => user.active && (!area || user.areas.includes(area))).map(user => ({ username: user.username, name: user.name, areas: user.areas })) });
   });
 
