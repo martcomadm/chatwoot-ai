@@ -81,3 +81,16 @@ test("quién puede: Captura, Atención a Clientes, Supervisión y Admin; no Obse
   for (const areas of [["observador"], ["calidad"], ["chats_mia"], ["cobranza"]]) assert.equal(canMoveMiaChat({ areas }), false, areas.join());
   assert.deepEqual(Object.keys(MOVE_TARGETS), ["capture", "validation", "validity", "payment"]);
 });
+
+test("Cobranza registra el pago de quien ya pagó sin solicitarle el pago otra vez", async () => {
+  const { deps, store } = setup();
+  const sale = await openSaleFromChat(deps, { conversationId: 501, target: "payment", plan: "plan_1", reason: "Ya pagó", user });
+  const workflow = new SaleWorkflowEngine(store);
+  const received = workflow.receivePayment(sale.sale_id, { proof_name: "transferencia 6-dic", reference: "ABC123", by: "Cobranza" });
+  assert.equal(received.status, "payment_received");
+  assert.equal(received.payment.requested, false);
+  assert.equal(workflow.validatePayment(sale.sale_id, { by: "Cobranza" }).status, "completed");
+  // La pantalla ofrece "Registrar pago" junto a "Solicitar pago".
+  const ui = fs.readFileSync(new URL("../src/operations/ui/app.client.js", import.meta.url), "utf8");
+  assert.match(ui, /sale\.status === "validity_confirmed"\) \{[^}]*payment-receive/);
+});

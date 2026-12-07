@@ -383,7 +383,8 @@ export class SaleWorkflowEngine {
     const key = proofKey(payload, proof);
     const previousKey = sale.payment?.proof_key || null;
     if (key && previousKey === key && sale.payment?.received === true) return sale;
-    requireStatus(sale, [SALE_STATUSES.PAYMENT_REQUESTED], "Registrar pago");
+    // 7-dic: también con vigencia confirmada, para quien ya pagó sin que se le solicitara (no se le pide de nuevo).
+    requireStatus(sale, [SALE_STATUSES.PAYMENT_REQUESTED, SALE_STATUSES.VALIDITY_CONFIRMED], "Registrar pago");
     const receivedAt = new Date().toISOString();
     return this.store.update(id, {
       status: SALE_STATUSES.PAYMENT_RECEIVED,

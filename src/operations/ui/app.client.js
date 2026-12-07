@@ -800,7 +800,8 @@ function areaActions(sale) {
     if (sale.status === "validity_issue") add("validity-reopen", "Reabrir vigencia", "primary");
   }
   if (canAct(sale, "cobranza")) {
-    if (sale.status === "validity_confirmed") add("payment-request", "Solicitar pago", "primary");
+    // 7-dic: si ya pagó (por ejemplo, pasado a mano desde Chats de Mia), se registra sin solicitarle el pago otra vez.
+    if (sale.status === "validity_confirmed") { add("payment-request", "Solicitar pago", "primary"); add("payment-receive", "Registrar pago (ya pagó)"); }
     if (sale.status === "payment_requested") { add("payment-receive", "Registrar comprobante", "primary"); add("payment-issue", "Reportar incidencia", "danger"); }
     if (sale.status === "payment_received") { add("payment-validate", "Validar pago y cerrar", "primary"); add("payment-issue", "Reportar incidencia", "danger"); }
     if (sale.status === "payment_issue") add("payment-reopen", "Reabrir pago", "primary");
