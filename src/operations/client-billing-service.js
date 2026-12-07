@@ -83,3 +83,22 @@ export async function checkUpcomingPayments({ saleStore, notifier, now = new Dat
   }
   return sent;
 }
+
+// 7-dic: botón "Pasar a Atención a Clientes (llamada)" de la pestaña Clientes. Abre el caso en Atención (responsable
+// por turnos y la conversación pasa a esa persona en Chatwoot) y lo deja anotado en el expediente del cliente.
+export async function sendClientToService({ workflow, saleStore, customerService }, { saleId, reason, user = {} }) {
+  const sale = saleStore.get(saleId);
+  if (!sale) throw new Error("Expediente no encontrado");
+  if (sale.queue !== "completed") throw new Error("Solo para clientes completados");
+  const text = String(reason || "").trim();
+  if (!text) throw new Error("Escribe por qué lo pasas a Atención a Clientes");
+  if (!customerService) throw new Error("Atención a Clientes no disponible");
+  workflow.completedForBilling(saleId);
+  const by = user.name || user.username || "Operaciones";
+  const full = `Clientes (${by}): necesita llamada — ${text}`;
+  let c = await customerService.openCase({ conversation_id: sale.conversation_id, kind: "client_call", reason: full, sale });
+  // Si ya había un caso abierto de ese cliente, se liga al expediente con el nuevo motivo.
+  if (c.sale_id !== sale.sale_id || c.kind !== "client_call") c = customerService.store.update(c.case_id, { sale_id: sale.sale_id, kind: "client_call", reason: full }, "case.linked_sale", { sale_id: sale.sale_id });
+  const updated = saleStore.runAs({ username: user.username || null, name: by }, () => workflow.recordBillingService(saleId, { reason: text, case_id: c.case_id, by }));
+  return { case_id: c.case_id, sale: updated };
+}

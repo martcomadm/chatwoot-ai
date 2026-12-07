@@ -576,7 +576,7 @@ function renderClients(view) {
     const b = sale.billing;
     const last = b.last_reminder;
     return `<button class="queue-row" role="row" data-sale="${esc(sale.sale_id)}" style="--area:${areaVar("clientes")}" ${state.saleId === sale.sale_id ? 'aria-current="true"' : ""}>
-      <span class="cell-customer"><strong>${esc(sale.customer?.nombre || "Cliente sin nombre")}</strong><small class="mono">${esc(sale.sale_id)}</small></span>
+      <span class="cell-customer"><strong>${esc(sale.customer?.nombre || "Cliente sin nombre")}</strong><small class="mono">${esc(sale.sale_id)}</small>${b.service ? `<span class="tag" title="${esc(b.service.reason)}">Atención (llamada) · ${esc(dateOnly(b.service.sent_at))}</span>` : ""}</span>
       <span>${esc(dateOnly(b.next_due + "T12:00:00"))}<span class="cell-sub">${billingChip(b)}</span></span>
       <span>${esc(planLabel(sale.sale?.plan))}<span class="cell-sub">${money(b.amount)}</span></span>
       <span>${last ? `${esc(dateTime(last.at))}<span class="cell-sub">${esc(last.by || "")}</span>` : '<span class="muted">Ninguno</span>'}</span>
@@ -811,7 +811,7 @@ const ACT_META = {
   "sup-assign": ["sup", "user", "Elegir responsable"], "sup-plan": ["sup", "tag", "Plan 1 ↔ Plan 2"], "sup-name": ["sup", "pencil"],
   "sup-return": ["sup", "swap", "Mover a otra etapa"],
   "billing-remind": ["main", "money", "Mia le manda el recordatorio"], "billing-payment": ["main", "upload", "La fecha pasa al mes siguiente"],
-  "billing-message": ["client", "pencil", "Le llega por WhatsApp desde Mia"], "billing-day": ["data", "calendar", "Día del mes en que paga"], "billing-assign": ["data", "user", "Quién de Captura lo sigue"],
+  "billing-message": ["client", "pencil", "Le llega por WhatsApp desde Mia"], "billing-day": ["data", "calendar", "Día del mes en que paga"], "billing-assign": ["data", "user", "Quién de Captura lo sigue"], "billing-service": ["client", "phone", "Caso especializado que necesita llamada"],
 };
 const ACT_GROUPS = [["data", "Datos del expediente"], ["client", "Con el cliente"], ["issue", "Correcciones e incidencias"], ["sup", ""]];
 function actIcon(name) { return `<svg class="act-ico" viewBox="0 0 24 24" aria-hidden="true">${ACT_ICONS[name] || ACT_ICONS.pencil}</svg>`; }
@@ -892,6 +892,7 @@ function areaActions(sale) {
     add("billing-payment", "Registrar pago del mes");
     add("billing-day", "Cambiar día de pago");
     add("billing-assign", "Cambiar responsable");
+    if (sale.conversation_id) add("billing-service", "Pasar a Atención a Clientes (llamada)");
   }
   // Solicitar llamada: el área que tiene el expediente o Supervisión, en cualquier etapa activa.
   if (!["completed", "cancelled", "dropped"].includes(sale.queue) && (canAct(sale, QUEUE_AREA[sale.queue]) || hasArea("supervision"))) {
@@ -1229,6 +1230,12 @@ async function saleAction(action) {
     case "billing-day": {
       const data = await ask({ title: "Cambiar día de pago", text: "Día del mes en que el cliente paga. Si el mes es más corto (por ejemplo, 31 en febrero), se toma el último día.", fields: [{ name: "day", label: "Día del mes (1 a 31)", type: "number", required: true, value: String(sale.billing?.due_day || "") }], confirm: "Guardar", area });
       if (data) done = await post("billing/day", { day: Number(data.day) }, "Día de pago actualizado");
+      break;
+    }
+    case "billing-service": {
+      const prev = sale.billing?.service ? `<br><br>Último envío: ${esc(dateTime(sale.billing.service.sent_at))} por ${esc(sale.billing.service.sent_by || "—")} · “${esc(sale.billing.service.reason)}”.` : "";
+      const data = await ask({ title: "Pasar a Atención a Clientes (llamada)", text: `Para casos especializados en los que hay que llamarle al cliente. Se abre un caso en Atención a Clientes, se asigna por turnos a una persona y la conversación pasa a ella en Chatwoot. El cliente sigue en Clientes y su fecha de pago no cambia.${prev}`, fields: [{ name: "reason", label: "¿Qué hay que resolver en la llamada?", type: "textarea", required: true, placeholder: "Ej. tiene semanas duplicadas y quiere que le expliquen cómo queda su pensión" }], confirm: "Pasar a Atención", area });
+      if (data && String(data.reason || "").trim()) done = await post("billing/service", { reason: data.reason }, "Caso enviado a Atención a Clientes");
       break;
     }
     case "billing-assign": {

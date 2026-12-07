@@ -478,6 +478,16 @@ export class SaleWorkflowEngine {
     return this.store.update(id, { billing: { ...billing, assignee: who } }, "billing.assigned", { to: who?.name || null, by: payload.by || null });
   }
 
+  // 7-dic: Clientes pasa un caso especializado (necesita llamada) a Atención a Clientes. El cliente se queda
+  // en Clientes y su cobro no cambia; solo se guarda el caso para verlo en el expediente.
+  recordBillingService(id, payload = {}) {
+    const { billing } = this.completedForBilling(id);
+    const reason = String(payload.reason || "").trim();
+    if (!reason) throw new Error("Escribe por qué lo pasas a Atención a Clientes");
+    const service = { case_id: payload.case_id || null, reason: reason.slice(0, 600), sent_at: new Date().toISOString(), sent_by: payload.by || null };
+    return this.store.update(id, { billing: { ...billing, service, service_history: [...(billing.service_history || []), service].slice(-20) } }, "billing.sent_to_service", { reason: service.reason, case_id: service.case_id, by: service.by });
+  }
+
   recordBillingReminder(id, payload = {}) {
     const { billing } = this.completedForBilling(id);
     const reminder = { at: new Date().toISOString(), by: payload.by || null, via: payload.via, template: payload.template || null, text: String(payload.text || "").slice(0, 600), due: billing.next_due };

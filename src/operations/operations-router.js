@@ -16,7 +16,7 @@ import { publicSale } from "./sale-store.js";
 import { RETURN_TARGETS } from "./workflow-engine.js";
 import { openSaleFromChat, canMoveMiaChat, MOVE_TARGETS } from "./manual-sale.js";
 import { billingView, REMINDER_TEMPLATES } from "./client-billing.js";
-import { sendPaymentReminder, sendClientMessage } from "./client-billing-service.js";
+import { sendPaymentReminder, sendClientMessage, sendClientToService } from "./client-billing-service.js";
 import { extraAreasFor, canSeeClients, AREAS, ACTION_AREAS, QUEUE_LABELS, areaForQueue, canLeaveNote, canRequestCall, canRunAction, canSeeSale, hasArea, normalizeAreas, seesAllQueues, visibleQueues } from "./access/areas.js";
 import { LoginThrottle, REQUEST_HEADER, actorOf, clearSessionCookie, createAuthenticator, requireArea, requireUser, sessionCookie } from "./access/auth.js";
 import { normalizeUsername } from "./access/user-store.js";
@@ -828,6 +828,17 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
       try { await inspectorEvents?.record?.(Number(sale.conversation_id), "team_message_sent", { text: String(req.body?.text || ""), by: req.opsUser.name || req.opsUser.username }); } catch {}
       audit?.record?.("clientes.message", { username: req.opsUser.username, name: req.opsUser.name }, { sale_id: sale.sale_id });
       res.json({ ok: true, sale: saleView(saleStore.get(sale.sale_id), alertHours()) });
+    } catch (error) { fail(res, error); }
+  });
+  // 7-dic: Clientes pasa a Atención a Clientes un caso especializado que necesita llamada.
+  router.post(salePath("billing/service"), async (req, res) => {
+    if (!canRunAction(req.opsUser, "billing/service")) return res.status(403).json({ error: "Esta acción corresponde a Captura o Clientes", code: "forbidden" });
+    const sale = visibleSale(req, res);
+    if (!sale) return;
+    try {
+      const result = await sendClientToService({ workflow, saleStore, customerService }, { saleId: sale.sale_id, reason: req.body?.reason, user: req.opsUser });
+      audit?.record?.("clientes.to_service", { username: req.opsUser.username, name: req.opsUser.name }, { sale_id: sale.sale_id, case_id: result.case_id });
+      res.json({ ok: true, case_id: result.case_id, sale: saleView(result.sale, alertHours()) });
     } catch (error) { fail(res, error); }
   });
   router.post(salePath("billing/remind"), async (req, res) => {
