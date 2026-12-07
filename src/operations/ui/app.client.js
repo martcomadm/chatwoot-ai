@@ -1652,6 +1652,8 @@ async function openMiaChat(id) {
   if (canI && !c.omitted) buttons.push(`<button class="btn small" data-mia-act="omit">Omitir chat</button>`);
   if (canI && c.omitted) buttons.push(`<button class="btn small primary" data-mia-act="unomit">Dejar de omitir</button>`);
   if (canI && c.intervention && (mine || state.me.can.supervise)) buttons.push(`<button class="btn small" data-mia-act="release">Regresar a Mia</button>`);
+  // 7-dic (#12582): ya aceptó o pagó y Mia no lo detectó: se abre su expediente en el área que le toca.
+  if (state.me.can.move_chat && !c.sale_id) buttons.push(`<button class="btn small" data-mia-act="open-sale">Pasar a área</button>`);
   const html = `
     <div class="scrim" id="scrim" data-act="close-case"></div>
     <aside class="panel" id="panel" style="--area:${areaVar("chats")}" role="dialog" aria-modal="false" aria-labelledby="panel-title">
@@ -1706,6 +1708,19 @@ async function miaChatAction(action) {
     if (!data) return;
     done = await run(() => api(`/operations/api/mia-chats/${id}/omit`, { method: "POST", body: { note: data.note || "" } }), "Chat omitido: Mia ya no le escribe");
     if (done) { closeCasePanel(); await renderView(); return; }
+  }
+  if (action === "open-sale") {
+    const c = (state.miaChats || []).find(item => item.id === id) || {};
+    const targets = Object.entries(state.me.move_targets || { capture: "Captura", validation: "Validación", validity: "Vigencia", payment: "Cobranza" });
+    const plan = /plan\s*2/i.test(String(c.plan || c.plan_label || "")) ? "plan_2" : "plan_1";
+    const data = await ask({ title: "Pasar a área", text: "Se abre el expediente de este cliente y queda en la cola del área que elijas. Úsalo cuando el cliente ya aceptó (o ya pagó) y Mia no lo detectó. Las etapas anteriores quedan marcadas como hechas. <strong>Al cliente no le llega ningún mensaje</strong>; en el chat queda una nota interna con tu nombre y el motivo.", fields: [
+      { name: "target", label: "Área", type: "select", required: true, value: "capture", options: targets, help: "Captura: aceptó y falta darlo de alta. Cobranza: ya tiene alta vigente o ya pagó." },
+      { name: "plan", label: "Plan", type: "select", required: true, value: plan, options: [["plan_1", "Plan 1 · $1,100 mensuales"], ["plan_2", "Plan 2 · $1,500 mensuales"]] },
+      { name: "reason", label: "Motivo", type: "textarea", required: true, placeholder: "Ej. Aceptó por llamada el 6-dic y ya pagó por transferencia." },
+    ], confirm: "Pasar a área", area: "chats" });
+    if (!data) return;
+    done = await run(() => api(`/operations/api/mia-chats/${id}/open-sale`, { method: "POST", body: data }), "Expediente abierto en el área elegida");
+    if (done?.sale) { const local = (state.miaChats || []).find(item => item.id === id); if (local) local.sale_id = done.sale.sale_id; }
   }
   if (action === "unomit") {
     const data = await ask({ title: "Dejar de omitir", text: "Mia vuelve a atender este chat con el proceso normal: contesta si el cliente escribe y puede mandarle seguimientos.", confirm: "Dejar de omitir", area: "chats" });

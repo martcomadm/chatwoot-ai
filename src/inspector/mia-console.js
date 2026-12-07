@@ -96,6 +96,7 @@ export const EVENT_LABELS = {
   ai_intent_used: "La IA entendió que el cliente rechaza, pospone o se despide",
   ai_reply_guarded: "Se quitó de la respuesta de la IA algo que no era cierto o una pregunta de cierre",
   stale_batch_skipped: "No respondió: el mensaje tenía más de 23 horas",
+  sale_opened_manually: "Una persona lo pasó a un área desde Chats de Mia",
   reassigned_skip: "No respondió: el chat está asignado a otra persona",
   stop_label_skip: "No respondió: el chat tiene una etiqueta de cierre",
   reply_outside_window: "Fuera de la ventana de 24 h (se usa plantilla)",
@@ -131,7 +132,7 @@ const replyLabel = d => `${sourceLabel(d?.decision_source)}${d?.model_tier === "
 
 const SILENCE_EVENTS = new Set(["already_answered_skip", "empty_batch_skipped", "duplicate_turn_skipped", "audio_transcription_failed", "empty_reply_skipped", "human_replied_skip", "person_answering_skip", "reassigned_skip", "stop_label_skip", "mia_paused_skip", "ai_error", "processing_error", "after_hours_skipped", "reply_outside_window", "duplicate_reply_suppressed", "reply_superseded", "auto_reply_ignored", "chatwoot_messages_fetch_failed", "followup_cancelled", "handoff", "specialized_advice_handoff", "ignored_out_of_schedule", "agent_owned_skip", "onboarding_declined", "payment_extension_requested", "capture_review_handoff",
   // 7-dic: también salen en el export, para medir la IA de intención, el filtro y los mensajes viejos.
-  "ai_intent_used", "ai_reply_guarded", "stale_batch_skipped"]);
+  "ai_intent_used", "ai_reply_guarded", "stale_batch_skipped", "sale_opened_manually"]);
 export const exportEventTypes = () => SILENCE_EVENTS;
 
 const REASON_LABELS = {
@@ -465,6 +466,8 @@ export class MiaConsole {
         omitted,
         human: Boolean(base.handoff) || Boolean(memory.service_sale?.active),
         phone: memory.contact_phone || null,
+        // 7-dic: si ya tiene expediente no se ofrece "Pasar a área".
+        sale_id: memory.sale_id || null,
         // 9-nov: puntaje de compra y ficha del cliente.
         score: leadScore(memory, { lastCustomerAt: lastCustomerAt ? new Date(lastCustomerAt).toISOString() : null, now }),
         profile: profileFacts(memory.profile),

@@ -85,6 +85,25 @@ export class SaleWorkflowEngine {
     return this.store.create({ ...input, status: SALE_STATUSES.WAITING_CAPTURE, queue: "capture" });
   }
 
+  // 7-dic (#12582): desde Chats de Mia una persona abre el expediente de un cliente que Mia no detectó (aceptó o
+  // pagó por llamada) y lo deja en el área que le toca. Las etapas anteriores quedan marcadas como hechas a mano.
+  openManualSale(input, { target = "capture", reason = "", by = null } = {}) {
+    const dest = RETURN_TARGETS[target];
+    if (!dest) throw new Error("Área destino inválida");
+    const why = String(reason || "").trim();
+    if (!why) throw new Error("Se requiere indicar el motivo");
+    const existing = input.conversation_id ? this.store.findByConversationId(input.conversation_id) : null;
+    if (existing && existing.status !== SALE_STATUSES.CANCELLED) throw new Error(`Este chat ya tiene el expediente ${existing.sale_id} (${existing.queue})`);
+    const sale = this.store.create({ ...input, status: SALE_STATUSES.WAITING_CAPTURE, queue: "capture" });
+    const at = new Date().toISOString();
+    const note = `Pasado a mano desde Chats de Mia${by ? ` por ${by}` : ""}: ${why}`;
+    const patch = { status: dest.status, queue: dest.queue };
+    if (target !== "capture") patch.capture = { ...sale.capture, started_at: at, completed_at: at, notes: note };
+    if (["validity", "payment"].includes(target)) patch.validation = { ...sale.validation, datos: true, alta: true, documentos: true, revision_final: true, approved: true, approved_at: at, notes: note };
+    if (target === "payment") patch.validity = { ...sale.validity, confirmed: true, confirmed_at: at, confirmed_by: by, notes: note, delivered_to_customer: true };
+    return this.store.update(sale.sale_id, patch, "sale.opened_manually", { target, to_queue: dest.queue, reason: why, by });
+  }
+
   // ── Captura ────────────────────────────────────────────────────────────
   syncDocuments(id, payload = {}) {
     return this.store.syncDocuments(id, payload);

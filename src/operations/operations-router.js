@@ -14,6 +14,7 @@ import express from "express";
 import { operationsAppPage } from "./ui/operations-app.js";
 import { publicSale } from "./sale-store.js";
 import { RETURN_TARGETS } from "./workflow-engine.js";
+import { openSaleFromChat, canMoveMiaChat, MOVE_TARGETS } from "./manual-sale.js";
 import { AREAS, ACTION_AREAS, QUEUE_LABELS, areaForQueue, canLeaveNote, canRequestCall, canRunAction, canSeeSale, hasArea, normalizeAreas, seesAllQueues, visibleQueues } from "./access/areas.js";
 import { LoginThrottle, REQUEST_HEADER, actorOf, clearSessionCookie, createAuthenticator, requireArea, requireUser, sessionCookie } from "./access/auth.js";
 import { normalizeUsername } from "./access/user-store.js";
@@ -168,9 +169,11 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
         message: canMessageMia(user),
         mia_phones: canSeeMiaPhones(user),
         note: canLeaveNote(user),
+        move_chat: canMoveMiaChat(user),
         admin: hasArea(user, "admin"),
         lab: hasArea(user, "admin") && String(config.appEnv || "").toLowerCase() === "next",
       },
+      move_targets: MOVE_TARGETS,
       return_targets: Object.fromEntries(Object.entries(RETURN_TARGETS).map(([key, value]) => [key, value.label])),
       alert_hours: alertHours(),
       accounts_image_configured: Boolean(settings.accountsImage()),
@@ -347,6 +350,15 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
       try { await inspectorEvents?.record?.(id, "reply_rated", { rating: item.rating, by: item.by, message_id: item.message_id }); } catch {}
       audit.record("mia.reply.rate", actorOf(req.opsUser), { conversation_id: id, message_id: item.message_id, rating: item.rating });
       res.json({ ok: true, item });
+    } catch (error) { fail(res, error); }
+  });
+  // 7-dic (#12582): "Pasar a área" — abre el expediente de un cliente que ya aceptó o pagó y Mia no lo detectó.
+  router.post("/operations/api/mia-chats/:id/open-sale", async (req, res) => {
+    if (!chatAllowed(req.opsUser, req.params.id, canMoveMiaChat)) return res.status(403).json({ error: "Solo Captura, Atención a Clientes, Supervisión o Admin pueden pasar un chat a un área", code: "forbidden" });
+    try {
+      const sale = await openSaleFromChat({ workflow, saleStore, memories, chatwoot, inspectorEvents }, { conversationId: req.params.id, target: String(req.body?.target || ""), plan: String(req.body?.plan || ""), reason: req.body?.reason, user: req.opsUser });
+      try { audit?.record?.("mia_chat.open_sale", actorOf(req.opsUser), { conversation_id: Number(req.params.id), sale_id: sale.sale_id, queue: sale.queue }); } catch {}
+      res.json({ ok: true, sale: saleView(sale, alertHours()) });
     } catch (error) { fail(res, error); }
   });
   router.post("/operations/api/mia-chats/:id/intervene", async (req, res) => {
