@@ -50,3 +50,10 @@ test("rol Clientes: da acceso a la pestaña, a los completados y a las acciones 
   assert.ok(canRunAction({ areas: ["captura"] }, "billing/remind"));
   assert.ok(!canRunAction({ areas: ["validacion"] }, "billing/remind"));
 });
+
+test("Clientes: puede dejar nota interna (el botón del panel del expediente)", async () => {
+  const { canLeaveNote } = await import("../src/operations/access/areas.js");
+  assert.equal(canLeaveNote({ areas: ["clientes"] }), true);
+  const ui = fs.readFileSync(new URL("../src/operations/ui/app.client.js", import.meta.url), "utf8");
+  assert.match(ui, /Conversación con el cliente<\/h3><span class="chat-head-actions">\$\{noteButton\(\)\}/);
+});

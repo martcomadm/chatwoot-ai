@@ -146,3 +146,35 @@ test("si un cliente completado escribe, se avisa a su responsable de Clientes (m
   const src = fs.readFileSync(new URL("../src/server.js", import.meta.url), "utf8");
   assert.match(src, /notifyBillingAssignee\(/);
 });
+
+test("aviso a la persona responsable 3 días antes de la fecha de pago (una sola vez por fecha)", async () => {
+  const { checkUpcomingPayments } = await import("../src/operations/client-billing-service.js");
+  const { store, sale } = completedSale(); // próximo pago: 7-ene-2027, responsable ana.captura
+  const sent = []; const notifier = { async notify(n) { sent.push(n); } };
+  assert.equal(await checkUpcomingPayments({ saleStore: store, notifier, now: new Date("2027-01-03T16:00:00Z") }), 0, "faltan 4 días");
+  assert.equal(await checkUpcomingPayments({ saleStore: store, notifier, now: new Date("2027-01-04T13:00:00Z") }), 0, "7:00 a.m.: todavía no (desde las 9:00)");
+  assert.equal(await checkUpcomingPayments({ saleStore: store, notifier, now: new Date("2027-01-04T16:00:00Z") }), 1, "faltan 3 días, 10:00 a.m.");
+  assert.equal(await checkUpcomingPayments({ saleStore: store, notifier, now: new Date("2027-01-05T16:00:00Z") }), 0, "ya se avisó para esa fecha");
+  assert.deepEqual(sent[0].to, ["ana.captura"]);
+  assert.match(sent[0].title, /3 días/);
+  assert.match(sent[0].body, /7 de enero/);
+  assert.match(sent[0].url, /area=clientes/);
+  assert.equal(store.get(sale.sale_id).billing.notified_due, "2027-01-07");
+  const src = fs.readFileSync(new URL("../src/server.js", import.meta.url), "utf8");
+  assert.match(src, /checkUpcomingPayments\(/);
+});
+
+test("mensaje como Mia desde Clientes: solo dentro de las 24 h; Mia lo toma como su última respuesta", async () => {
+  const { sendClientMessage } = await import("../src/operations/client-billing-service.js");
+  const { store, workflow, sale } = completedSale();
+  const sent = []; const merged = [];
+  const deps = { workflow, saleStore: store, memories: { get: () => ({}), async merge(id, p) { merged.push(p); } }, chatwoot: { async getConversation() { return { can_reply: true }; }, async sendMessage(id, text) { sent.push([id, text]); } } };
+  await sendClientMessage(deps, { saleId: sale.sale_id, text: "Hola Luisa, ¿pudo realizar su pago?", user: { username: "ana.captura", name: "Ana Captura" } });
+  assert.deepEqual(sent, [[901, "Hola Luisa, ¿pudo realizar su pago?"]]);
+  assert.equal(merged[0].ultima_respuesta_agente, "Hola Luisa, ¿pudo realizar su pago?");
+  await assert.rejects(sendClientMessage(deps, { saleId: sale.sale_id, text: " ", user: {} }), /Escribe/);
+  deps.chatwoot.getConversation = async () => ({ can_reply: false });
+  await assert.rejects(sendClientMessage(deps, { saleId: sale.sale_id, text: "Hola", user: {} }), /24 h/);
+  const ui = fs.readFileSync(new URL("../src/operations/ui/app.client.js", import.meta.url), "utf8");
+  assert.match(ui, /add\("billing-message"/);
+});

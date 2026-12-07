@@ -2,7 +2,8 @@
 // texto con el monto y la fecha (queda como mensaje de la persona del equipo, así Mia tiene el contexto). Fuera de
 // la ventana solo se puede con una plantilla aprobada, y la persona elige cuál.
 import { replyWindowOpen } from "../chatwoot/whatsapp-templates.js";
-import { reminderText, REMINDER_TEMPLATES } from "./client-billing.js";
+import { reminderText, REMINDER_TEMPLATES, billingView, longDate, BILLING_TZ } from "./client-billing.js";
+import { localClock } from "../core/business-hours.js";
 
 export async function sendPaymentReminder({ workflow, saleStore, memories, chatwoot, templates }, { saleId, user = {}, template = "", now = new Date() }) {
   const sale = saleStore.get(saleId);
@@ -39,4 +40,46 @@ export async function notifyBillingAssignee(notifier, sale, text, { cache = new 
   const body = String(text || "").replace(/\s+/g, " ").trim().slice(0, 140) || "(adjunto)";
   try { await notifier.notify({ kind: "billing", to: [username], title: `${sale.customer?.nombre || "Cliente"} escribió por WhatsApp`, body, url: `/operations?area=clientes&sale=${encodeURIComponent(sale.sale_id)}`, sale_id: sale.sale_id }); } catch { return false; }
   return true;
+}
+
+// 7-dic: "Mandar mensaje como Mia" desde Clientes. El texto sale por la cuenta de Mia y Mia lo toma como su última
+// respuesta. Fuera de la ventana de 24 h WhatsApp no deja texto libre: se usa "Recordar pago" (plantilla).
+export async function sendClientMessage({ saleStore, memories, chatwoot }, { saleId, text, user = {}, now = new Date() }) {
+  const sale = saleStore.get(saleId);
+  if (!sale) throw new Error("Expediente no encontrado");
+  const id = Number(sale.conversation_id);
+  if (!id) throw new Error("El expediente no tiene conversación de WhatsApp");
+  const message = String(text || "").replace(/\r\n/g, "\n").trim();
+  if (!message) throw new Error("Escribe el mensaje para el cliente");
+  if (message.length > 1500) throw new Error("El mensaje es muy largo (máximo 1,500 caracteres)");
+  let conversation = {};
+  try { conversation = (await chatwoot?.getConversation?.(id)) || {}; } catch {}
+  if (!replyWindowOpen(conversation, now.getTime())) throw new Error("Pasaron más de 24 h desde el último mensaje del cliente: WhatsApp solo deja mandar una plantilla. Usa \"Recordar pago\".");
+  await chatwoot.sendMessage(id, message);
+  const by = user.name || user.username || "Operaciones";
+  const memory = memories?.get?.(id) || {};
+  try { await memories?.merge?.(id, { ultima_respuesta_agente: message, team_messages: [...(memory.team_messages || []), { text: message, by, username: user.username || null, at: now.toISOString() }].slice(-20) }); } catch {}
+  return { ok: true };
+}
+
+// 7-dic: aviso a la persona responsable 3 días antes de la fecha de pago (una vez por fecha, desde las 9:00).
+export const DUE_NOTICE_DAYS = 3;
+export async function checkUpcomingPayments({ saleStore, notifier, now = new Date() }) {
+  if (!notifier?.notify) return 0;
+  if (localClock(now, BILLING_TZ).hour < 9) return 0;
+  let sent = 0;
+  for (const sale of saleStore.list({ status: "completed" })) {
+    const view = billingView(sale, now);
+    const username = view.assignee?.username;
+    if (!username || view.days_to_due < 0 || view.days_to_due > DUE_NOTICE_DAYS || view.notified_due === view.next_due) continue;
+    const plan = sale.sale?.plan === "plan_2" ? "Plan 2" : "Plan 1";
+    const when = view.days_to_due === 0 ? "hoy" : `en ${view.days_to_due} ${view.days_to_due === 1 ? "día" : "días"}`;
+    try {
+      await notifier.notify({ kind: "billing", to: [username], title: `Pago ${when}: ${sale.customer?.nombre || "cliente"}`, body: `${longDate(view.next_due)} · $${Number(view.amount || 0).toLocaleString("en-US")} · ${plan}`, url: `/operations?area=clientes&sale=${encodeURIComponent(sale.sale_id)}`, sale_id: sale.sale_id });
+    } catch { continue; }
+    const { amount, days_to_due, status, last_reminder, legacy, ...stored } = view;
+    saleStore.update(sale.sale_id, { billing: { ...stored, notified_due: view.next_due } }, "billing.due_notice", { due: view.next_due, to: username });
+    sent++;
+  }
+  return sent;
 }

@@ -16,7 +16,7 @@ import { publicSale } from "./sale-store.js";
 import { RETURN_TARGETS } from "./workflow-engine.js";
 import { openSaleFromChat, canMoveMiaChat, MOVE_TARGETS } from "./manual-sale.js";
 import { billingView, REMINDER_TEMPLATES } from "./client-billing.js";
-import { sendPaymentReminder } from "./client-billing-service.js";
+import { sendPaymentReminder, sendClientMessage } from "./client-billing-service.js";
 import { extraAreasFor, canSeeClients, AREAS, ACTION_AREAS, QUEUE_LABELS, areaForQueue, canLeaveNote, canRequestCall, canRunAction, canSeeSale, hasArea, normalizeAreas, seesAllQueues, visibleQueues } from "./access/areas.js";
 import { LoginThrottle, REQUEST_HEADER, actorOf, clearSessionCookie, createAuthenticator, requireArea, requireUser, sessionCookie } from "./access/auth.js";
 import { normalizeUsername } from "./access/user-store.js";
@@ -817,6 +817,19 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
     if (body.username && (!target || !target.active || !(target.areas || []).some(a => ["captura", "clientes"].includes(a)))) throw new Error("El responsable debe ser alguien activo de Captura o de Clientes");
     return workflow.assignBilling(req.params.id, { username: target?.username || null, name: target?.name || null, by: body.by });
   }));
+  // 7-dic: mensaje al cliente desde la cuenta de Mia (Clientes), dentro de la ventana de 24 h.
+  router.post(salePath("billing/message"), async (req, res) => {
+    if (!canRunAction(req.opsUser, "billing/remind")) return res.status(403).json({ error: "Esta acción corresponde a Captura o Clientes", code: "forbidden" });
+    const sale = visibleSale(req, res);
+    if (!sale) return;
+    if (sale.queue !== "completed") return res.status(409).json({ error: "Solo para clientes completados" });
+    try {
+      await sendClientMessage({ saleStore, memories, chatwoot }, { saleId: sale.sale_id, text: req.body?.text, user: req.opsUser });
+      try { await inspectorEvents?.record?.(Number(sale.conversation_id), "team_message_sent", { text: String(req.body?.text || ""), by: req.opsUser.name || req.opsUser.username }); } catch {}
+      audit?.record?.("clientes.message", { username: req.opsUser.username, name: req.opsUser.name }, { sale_id: sale.sale_id });
+      res.json({ ok: true, sale: saleView(saleStore.get(sale.sale_id), alertHours()) });
+    } catch (error) { fail(res, error); }
+  });
   router.post(salePath("billing/remind"), async (req, res) => {
     if (!canRunAction(req.opsUser, "billing/remind")) return res.status(403).json({ error: "Esta acción corresponde a Captura o Clientes", code: "forbidden" });
     const sale = visibleSale(req, res);

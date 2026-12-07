@@ -792,7 +792,7 @@ const ACT_META = {
   "sup-assign": ["sup", "user", "Elegir responsable"], "sup-plan": ["sup", "tag", "Plan 1 ↔ Plan 2"], "sup-name": ["sup", "pencil"],
   "sup-return": ["sup", "swap", "Mover a otra etapa"],
   "billing-remind": ["main", "money", "Mia le manda el recordatorio"], "billing-payment": ["main", "upload", "La fecha pasa al mes siguiente"],
-  "billing-day": ["data", "calendar", "Día del mes en que paga"], "billing-assign": ["data", "user", "Quién de Captura lo sigue"],
+  "billing-message": ["client", "pencil", "Le llega por WhatsApp desde Mia"], "billing-day": ["data", "calendar", "Día del mes en que paga"], "billing-assign": ["data", "user", "Quién de Captura lo sigue"],
 };
 const ACT_GROUPS = [["data", "Datos del expediente"], ["client", "Con el cliente"], ["issue", "Correcciones e incidencias"], ["sup", ""]];
 function actIcon(name) { return `<svg class="act-ico" viewBox="0 0 24 24" aria-hidden="true">${ACT_ICONS[name] || ACT_ICONS.pencil}</svg>`; }
@@ -869,6 +869,7 @@ function areaActions(sale) {
   // 7-dic: Clientes — cobro mensual de completados (Captura).
   if (sale.queue === "completed" && sale.billing && (hasArea("captura") || hasArea("clientes"))) {
     add("billing-remind", "Recordar pago", "primary");
+    if (sale.conversation_id) add("billing-message", "Mandar mensaje como Mia");
     add("billing-payment", "Registrar pago del mes");
     add("billing-day", "Cambiar día de pago");
     add("billing-assign", "Cambiar responsable");
@@ -1193,6 +1194,11 @@ async function saleAction(action) {
       const templates = Object.entries(state.me.reminder_templates || {});
       const data = await ask({ title: "Recordar pago", text: `Próximo pago: <strong>${esc(dateOnly(b.next_due + "T12:00:00"))}</strong> por <strong>${money(b.amount)}</strong>. Si el cliente escribió en las últimas 24 h, Mia le manda un mensaje con el monto y la fecha. Si no, WhatsApp solo deja mandar una plantilla aprobada: elige cuál (se usa solo en ese caso).`, fields: [{ name: "template", label: "Plantilla (si pasaron más de 24 h)", type: "select", value: "seguimientocobro1", options: templates }], confirm: "Mandar recordatorio", area });
       if (data) done = await post("billing/remind", data, "Recordatorio enviado");
+      break;
+    }
+    case "billing-message": {
+      const data = await ask({ title: "Mandar mensaje como Mia", text: "El mensaje le llega al cliente por WhatsApp desde la cuenta de Mia, y Mia lo toma en cuenta para lo que conteste después. Solo se puede si el cliente escribió en las últimas 24 h; si no, usa <strong>Recordar pago</strong> (plantilla).", fields: [{ name: "text", label: "Mensaje", type: "textarea", required: true }], confirm: "Enviar", area });
+      if (data && String(data.text || "").trim()) done = await post("billing/message", { text: data.text }, "Mensaje enviado");
       break;
     }
     case "billing-payment": {

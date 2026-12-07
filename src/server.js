@@ -50,7 +50,7 @@ import { MiaConsole } from "./inspector/mia-console.js";
 import { outOfScheduleMessage, parseSchedule } from "./core/business-hours.js";
 import path from "node:path";
 import { WhatsAppTemplates } from "./chatwoot/whatsapp-templates.js";
-import { notifyBillingAssignee } from "./operations/client-billing-service.js";
+import { notifyBillingAssignee, checkUpcomingPayments } from "./operations/client-billing-service.js";
 
 // Última barrera: una promesa rechazada sin manejar se registra en vez de tumbar el
 // servicio (Node termina el proceso por defecto y se perderían los mensajes en espera).
@@ -174,6 +174,10 @@ try {
   processor.captureReview = new CaptureReviewRouter({ users: opsUsers, chatwoot, notifier: opsNotifier, file: path.join(config.storage.dataDir, "capture-review-rotation.json") });
   // 7-dic: si es un cliente completado, también se avisa a su responsable de la pestaña Clientes (Captura).
   const billingPings = new Map();
+  // 7-dic: aviso a la persona responsable 3 días antes de la fecha de pago (revisa cada hora, desde las 9:00).
+  const upcomingTimer = setInterval(() => { checkUpcomingPayments({ saleStore, notifier: opsNotifier }).catch(error => console.error("NEXT Clientes (avisos de pago):", error?.message || error)); }, 60 * 60 * 1000);
+  upcomingTimer.unref?.();
+  setTimeout(() => { checkUpcomingPayments({ saleStore, notifier: opsNotifier }).catch(() => {}); }, 60_000).unref?.();
   processor.onCustomerServiceMessage = async (conversationId, text, sale) => {
     try { await notifyBillingAssignee(opsNotifier, sale ? saleStore.get(sale.sale_id) || sale : null, text, { cache: billingPings }); } catch {}
     return customerService.customerWrote(conversationId, text, { sale });
