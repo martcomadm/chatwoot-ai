@@ -158,12 +158,11 @@ try {
   // Cada pestaña abierta de Operations escucha estos tres (y se quita al cerrar): con 22 usuarios es normal
   // pasar de 10, que es el límite por defecto de Node y solo generaba avisos falsos de "memory leak" en los logs.
   for (const emitter of [saleStore, opsNotifier, caseStore]) emitter?.setMaxListeners?.(500);
-  const customerService = new CustomerService({ store: caseStore, users: opsUsers, chatwoot, notifier: opsNotifier, isOpen: () => processor.inSchedule() });
+  const customerService = new CustomerService({ store: caseStore, users: opsUsers, chatwoot, notifier: opsNotifier, isOpen: () => processor.inSchedule(), autoCases: false });
   customerService.start();
-  // Lo que ya está con Atención en Chatwoot (equipo, personas del área o rotación de atención humana) también se ve en Operations.
-  customerService.startChatwootSync({ teamId: config.operations.customerServiceTeamId, inboxId: config.chatwoot.inboxId, miaAgentId: config.chatwoot.agentId, extraAgentIds: (config.handoff.humanAgents || []).map(a => a.id) });
+  // 7-dic: a Atención a Clientes ya no entran casos automáticos (lo que Mia canaliza, lo asignado en Chatwoot, clientes
+  // que vuelven a escribir). Solo los que una persona manda con el botón y las ventas completadas (pago validado).
   workflowBridge.onCompletedSale = sale => customerService.openCase({ conversation_id: sale.conversation_id, kind: "completed_sale", reason: "Pago validado: trámite completado", sale });
-  processor.onCustomerServiceCase = input => customerService.openCase(input);
   // Revisión de semanas: con los capturistas (2-nov).
   processor.captureReview = new CaptureReviewRouter({ users: opsUsers, chatwoot, notifier: opsNotifier, file: path.join(config.storage.dataDir, "capture-review-rotation.json") });
   processor.onCustomerServiceMessage = (conversationId, text, sale) => customerService.customerWrote(conversationId, text, { sale });

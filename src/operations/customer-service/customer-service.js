@@ -9,7 +9,9 @@ import { CASE_KIND_LABELS, CASE_STATUSES, OPEN_STATUSES } from "./case-store.js"
 const clip = (t, n = 140) => { const v = String(t || "").replace(/\s+/g, " ").trim(); return v.length > n ? `${v.slice(0, n - 1)}…` : v; };
 
 export class CustomerService {
-  constructor({ store, users, chatwoot = null, notifier = null, isOpen = () => true, logger = console }) {
+  // autoCases (7-dic): en producción va en false: los casos solo entran con el botón "Enviar a Atención a Clientes".
+  constructor({ store, users, chatwoot = null, notifier = null, isOpen = () => true, logger = console, autoCases = true }) {
+    this.autoCases = autoCases;
     this.store = store;
     this.users = users;
     this.chatwoot = chatwoot;
@@ -96,6 +98,7 @@ export class CustomerService {
       if (open.assignee?.username) await this.notify(open, `${open.customer?.nombre || "Cliente"} escribió por WhatsApp`, clip(text) || "(adjunto)", [open.assignee.username]);
       return open;
     }
+    if (!this.autoCases) return null;
     const previous = this.store.forConversation(conversationId).at(-1) || null;
     // Solo clientes con su trámite completado (o que ya eran casos de Atención a Clientes por eso).
     // También los clientes cuya venta cerró Atención a Clientes (28-oct): Mia no les contesta, así que alguien debe saberlo.
@@ -110,7 +113,7 @@ export class CustomerService {
   // Atención se vean"). Solo las que tuvieron movimiento en los últimos días; si el caso anterior ya se
   // atendió, solo se abre otro cuando el cliente vuelve a escribir.
   async syncFromChatwoot({ teamId = 0, inboxId = null, miaAgentId = null, extraAgentIds = [], maxPages = 8, sinceDays = 7, cap = 30, now = Date.now() } = {}) {
-    if (!this.chatwoot?.listConversations || this.syncing) return { created: 0 };
+    if (!this.autoCases || !this.chatwoot?.listConversations || this.syncing) return { created: 0 };
     this.syncing = true;
     let created = 0;
     try {
