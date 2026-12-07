@@ -173,7 +173,7 @@ export function contextualPlanExplanation(memory = {}, combinedText = "") {
 export function priceObjectionDecision(memory = {}, combinedText = "") {
   if (memory?.sales_cycle?.authorized) return null;
   const value = norm(combinedText);
-  const objection = /\b(?:caro|cara|costoso|costosa|barato|barata|descuento|rebaja|economico|economica|presupuesto|no me alcanza|fuera de mi presupuesto|bajar(?:me)? el precio|mejor precio|mas barato|menos caro|precio elevado|precio alto)\b/.test(value);
+  const objection = /\b(?:caro|cara|carito|carita|carisimo|carisima|costoso|costosa|barato|barata|descuento|rebaja|economico|economica|presupuesto|no me alcanza|fuera de mi presupuesto|bajar(?:me)? el precio|mejor precio|mas barato|menos caro|precio elevado|precio alto)\b/.test(value);
   if (!objection) return null;
   // "Compárteme lo del plan 2 porque es más caro, ¿cuál es la diferencia?" (caso real 22-oct) pide la
   // comparación, no un descuento.

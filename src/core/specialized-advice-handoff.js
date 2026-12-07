@@ -29,7 +29,7 @@ export function specializedAdviceHandoff(text="", memory={}){
     || /\b(?:ya no puedo|no puedo) trabajar\b/.test(v) && /\b(?:semanas|pension\w*|solucion)\b/.test(v);
   // "Ocupo asesoría: ¿me conviene Modalidad 40, Modalidad 10 o pensionarme ya?" (caso real 26-oct).
   const pensionStrategy=/\b(?:me conviene|conviene mas|que me conviene|cual me conviene)\b/.test(v) && /\b(?:modalidad|pension\w*|ley 73|ley 97)\b/.test(v) && /\b(?:modalidad\s*(?:10|40)|m40|pensionarme|pension)\b/.test(v) && /\b(?:asesori\w*|semanas|ley 73)\b/.test(v);
-  const unifyNss=/\bunific\w*\b.{0,40}\b(?:semanas|nss|numeros?|cuentas?)\b|\b(?:numero|nss)\b.{0,30}\b(?:viejo|anterior|perdido|antiguo)\b.{0,60}\b(?:encontrar|localizar|recuperar|unific\w*|juntar)\b|\b(?:dos|2) (?:numeros de seguro|nss)\b/.test(v);
+  const unifyNss=/\bunific\w*\b.{0,40}\b(?:semanas|nss|numeros?|cuentas?)\b|\b(?:numero|nss)\b.{0,30}\b(?:viejo|anterior|perdido|antiguo)\b.{0,60}\b(?:encontrar|localizar|recuperar|unific\w*|juntar)\b|\b(?:dos|2) (?:numeros de seguro|nss)\b|\b(?:tengo|me salen|aparecen) (?:dos|2) (?:numeros? (?:de|del) seguro\w*|seguros? social\w*|nss|numeros? de afiliacion)\b|\bno (?:me )?(?:sale|aparece) mi (?:curp|nss)\b.{0,30}\b(?:seguro|imss)\b/.test(v);
   if(disabilityPension) return {reason:"El cliente pregunta por una pensión por invalidez: requiere revisión de su caso.",kind:"specialized_disability_pension"};
   if(pensionStrategy) return {reason:"El cliente pide asesoría sobre su estrategia de pensión (modalidades o cuándo pensionarse).",kind:"specialized_pension"};
   if(unifyNss) return {reason:"El cliente necesita localizar o unificar números de seguridad social.",kind:"specialized_nss_unification"};

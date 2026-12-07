@@ -120,6 +120,8 @@ export function detectDeferral(text) {
   // "Creo que está bien el precio, lo comento con mis clientes y me vuelvo a comunicar" (caso real 28-oct) sí pospone.
   const priceOk = /\b(?:esta bien|me parece bien|es buen|es bueno|esta accesible)\s+(?:el\s+)?precio\b|\bel precio (?:esta|me parece) bien\b/.test(value);
   if (/\b(?:cuanto|costos?|precios?|cuesta|cobran|mensualidad)\b/.test(value) && !priceOk && !NO_MONEY_RE.some(re => re.test(value))) return null;
+  // 7-dic (#12848): "Por el momento no cuento con IMSS" recibía "cuando tengas la posibilidad…": contesta si tiene IMSS.
+  if (ANSWERS_STATE_RE.test(value) && !/\b(?:dinero|recursos|lana|presupuesto|para pagar|el pago|los pagos|para eso|trabajo fijo|ingresos?)\b/.test(value)) return null;
   if (NO_MONEY_RE.some(re => re.test(value))) return "no_money";
   if (ANSWERS_STATE_RE.test(value)) return null;
   // "Ahorita no me puedo pensionar, es una pregunta" (caso real 8-nov) no pospone.
@@ -224,6 +226,9 @@ export function deferralDecision(memory = {}, combinedText = "", { resumedAfterH
   // "Ok muy bien… puedo mandarte la documentación mañana" a "¿Quieres que iniciemos?" (12-nov, #11649) es aceptar:
   // lo atiende el flujo de compromiso, que abre el expediente.
   if (!memory.sales_cycle?.authorized && confirmsStart(combinedText, memory)) return null;
+  // 7-dic (#12883): "No gracias, pensé que así podía arreglar mi pensión": se despide por un malentendido; el servicio
+  // sí suma semanas para su pensión y lo contesta la respuesta directa.
+  if (/\b(?:pense|crei|pensaba|creia)\s+(?:que|k|q)\b.{0,40}\b(?:pension\w*|jubila\w*)\b/.test(norm(combinedText))) return null;
   // "Deme un momento y le marco" (13-nov, #11708): quiere llamar; lo contesta la respuesta de contacto.
   if (/\b(?:le|les|te)\s+(?:marco|llamo)\b/.test(norm(combinedText))) return null;
   // "No me interesa el servicio médico" (13-nov, #11637) no es despedida: el plan también es para sus semanas

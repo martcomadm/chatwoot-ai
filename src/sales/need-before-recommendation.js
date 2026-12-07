@@ -80,6 +80,8 @@ export function needGuardDecision(memory = {}, combinedText = "") {
   if (memory?.plans_overview_sent) return null;
   const askedBefore = /lo mas importante para ti|que te interesa principalmente|que buscas principalmente|que es lo que buscas principalmente|que te interesa mas/.test(norm(memory?.ultima_respuesta_agente || ""));
   if (askedBefore) return plansOverview();
+  // 7-dic (#12821): "Si" otra vez tras un seguimiento recibía la misma pregunta de qué busca.
+  if ((memory?.need_discovery_asks || 0) >= 1 && /^(?:si+|ok\w*|claro|va|sale|aja|bueno|de acuerdo)$/.test(norm(combinedText).replace(/[^a-z ]+/g, "").trim())) return plansOverview();
   // 13-nov (#11719): la misma pregunta salió 5 veces. A la tercera se le presentan los dos planes para que elija.
   if ((memory?.need_discovery_asks || 0) >= 2) return plansOverview();
   // "Quisiera información del plan 2": pide un plan o información concreta; se le responde, no se le pregunta qué busca.

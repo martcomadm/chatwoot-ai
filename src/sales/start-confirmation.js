@@ -63,6 +63,8 @@ export function confirmsStart(text, memory = {}) {
   // "No tengo ninguna… me gustaría empezar con el trámite" (29-nov, #12514: le volvieron a preguntar "¿iniciamos?").
   const wantsToStart = /\b(?:me gustaria|quisiera|quiero|deseo|me interesa)\s+(?:empezar|iniciar|comenzar|arrancar)(?:\s+(?:con\s+)?(?:el|mi)\s+tramite)?\b/.test(v) && !negatesCommitment(v);
   if (wantsToStart && agentAskedToStart(memory)) return true;
+  // 7-dic (#12878): "Siii le mando los datos de mi hermano" a "¿Te gustaría que iniciemos?" es que sí.
+  if (agentAskedToStart(memory) && /^(?:si+|claro|ok\w*|va|sale|de acuerdo)\b.{0,6}\b(?:le|te|les|se los?|se las?)\s+(?:mando|envio|paso|comparto)\s+(?:los|mis|sus|unos|el|la)?\s*(?:datos|documentos|papeles|curp)\b/.test(norm(text).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim())) return true;
   // 3-dic (#12731): "Con el plan uno" a "¿Confirmas que deseas iniciar tu trámite con el Plan 1…?" es que sí (recibía
   // "dejamos seleccionado el Plan 1… ¿Quieres que iniciemos?"). Solo si nombra el mismo plan de la pregunta.
   const named = /^(?:(?:si|claro|ok|okey|va|pues|seria|sera|quiero|me quedo)\s+)*(?:con\s+)?(?:el\s+)?plan\s+(1|uno|2|dos)(?:\s+(?:por favor|porfa|gracias))*$/.exec(norm(text).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim())?.[1];

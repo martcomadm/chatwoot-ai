@@ -129,7 +129,10 @@ const eventLabel = e => e.type === "handoff" && e.details?.rotation === "atencio
 // 9-nov: lo que escribió el modelo avanzado se marca (y por qué se usó).
 const replyLabel = d => `${sourceLabel(d?.decision_source)}${d?.model_tier === "strong" ? ` · modelo avanzado${d?.hard_turn ? ` (${d.hard_turn})` : ""}` : ""}`;
 
-const SILENCE_EVENTS = new Set(["already_answered_skip", "empty_batch_skipped", "duplicate_turn_skipped", "audio_transcription_failed", "empty_reply_skipped", "human_replied_skip", "person_answering_skip", "reassigned_skip", "stop_label_skip", "mia_paused_skip", "ai_error", "processing_error", "after_hours_skipped", "reply_outside_window", "duplicate_reply_suppressed", "reply_superseded", "auto_reply_ignored", "chatwoot_messages_fetch_failed", "followup_cancelled", "handoff", "specialized_advice_handoff", "ignored_out_of_schedule", "agent_owned_skip", "onboarding_declined", "payment_extension_requested", "capture_review_handoff"]);
+const SILENCE_EVENTS = new Set(["already_answered_skip", "empty_batch_skipped", "duplicate_turn_skipped", "audio_transcription_failed", "empty_reply_skipped", "human_replied_skip", "person_answering_skip", "reassigned_skip", "stop_label_skip", "mia_paused_skip", "ai_error", "processing_error", "after_hours_skipped", "reply_outside_window", "duplicate_reply_suppressed", "reply_superseded", "auto_reply_ignored", "chatwoot_messages_fetch_failed", "followup_cancelled", "handoff", "specialized_advice_handoff", "ignored_out_of_schedule", "agent_owned_skip", "onboarding_declined", "payment_extension_requested", "capture_review_handoff",
+  // 7-dic: también salen en el export, para medir la IA de intención, el filtro y los mensajes viejos.
+  "ai_intent_used", "ai_reply_guarded", "stale_batch_skipped"]);
+export const exportEventTypes = () => SILENCE_EVENTS;
 
 const REASON_LABELS = {
   human_replied: "Parecía que una persona ya había contestado",
@@ -618,7 +621,7 @@ export class MiaConsole {
       out.push("-".repeat(72));
       const notes = (c.all_events || []).filter(e => SILENCE_EVENTS.has(e.type)).map(e => {
         const d = e.details || {};
-        const extra = [d.assignee_name ? `asignado a ${d.assignee_name}` : null, d.reason ? (REASON_LABELS[d.reason] || d.reason) : null, d.labels?.length ? `etiquetas: ${d.labels.join(", ")}` : null, d.error ? `error: ${String(d.error).slice(0, 160)}` : null, d.decision_source ? `origen: ${d.decision_source}` : null].filter(Boolean).join(" · ");
+        const extra = [d.intent ? `${d.intent}${d.confidence != null ? `, confianza ${Math.round(Number(d.confidence) * 100)}%` : ""}` : null, Array.isArray(d.removed) && d.removed.length ? `quitó: ${d.removed.map(r => String(r).slice(0, 80)).join(" | ")}` : null, d.assignee_name ? `asignado a ${d.assignee_name}` : null, d.reason ? (REASON_LABELS[d.reason] || d.reason) : null, d.labels?.length ? `etiquetas: ${d.labels.join(", ")}` : null, d.error ? `error: ${String(d.error).slice(0, 160)}` : null, d.decision_source ? `origen: ${d.decision_source}` : null].filter(Boolean).join(" · ");
         return { who: "nota", at: e.timestamp, text: `⚙ ${eventLabel(e) || e.type}${extra ? ` (${extra})` : ""}` };
       });
       const lines = [...(c.transcript || []), ...notes].sort((a, b) => ms(a.at) - ms(b.at) || (a.who === "nota") - (b.who === "nota"));

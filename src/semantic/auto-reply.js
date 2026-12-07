@@ -14,3 +14,20 @@ export function isAutoReply(text) {
   ].filter(re => re.test(v)).length;
   return signals >= 2;
 }
+
+// 7-dic (#12887): cadenas reenviadas ("Regalo navideño de $2,000… haz clic en el enlace… ¡yo ya recibí el mío!") con un
+// enlace que no es de redes sociales: no son una consulta y Mia no contesta.
+export function isChainSpam(text) {
+  const raw = String(text || "");
+  const links = raw.match(/https?:\/\/[^\s]+/gi) || [];
+  if (!links.length || links.every(l => /(?:facebook|fb\.watch|instagram|tiktok|youtu|whatsapp|wa\.me|martcom)/i.test(l))) return false;
+  const v = norm(raw);
+  if (/\b(imss|afiliar\w*|plan\s*[12]|semanas|martcom|mia)\b/.test(v)) return false;
+  const signals = [
+    /\b(?:haz|haga|da|de) clic\b|\bclic (?:en|aqui)\b|\bentra (?:aqui|al enlace)\b/,
+    /\b(?:regalo|bono|premio|apoyo economico|ganaste|ganador|reclama\w*|cobra\w* tu)\b/,
+    /\b(?:yo ya (?:recibi|cobre) el mio|para todos los mexicanos|comparte (?:con|este))\b/,
+    /\$\s?\d/,
+  ].filter(re => re.test(v)).length;
+  return signals >= 2;
+}

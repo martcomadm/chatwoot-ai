@@ -13,7 +13,7 @@ import { affirmsWithDocuments, confirmsStart } from "../sales/start-confirmation
 import { aiIntentDeferral, deferralDecision, detectDeferral, detectClosing, isClosingReply, isCourtesy } from "../sales/customer-deferral.js";
 import { SelfSenders } from "./self-senders.js";
 import { plausibleName } from "../semantic/name-validator.js";
-import { isAutoReply } from "../semantic/auto-reply.js";
+import { isAutoReply, isChainSpam } from "../semantic/auto-reply.js";
 import { adOpeningDecision } from "../sales/ad-openings.js";
 import { asksNoContact, reactivationReplyDecision, resumeDate } from "../sales/reactivation.js";
 import { menuChoiceText, overviewChoiceText } from "../sales/need-menu.js";
@@ -40,7 +40,7 @@ import { stopLabels } from "../chatwoot/labels.js";
 import { classifyIntent } from "../intent/intent-engine.js";
 import { analyzeReliability } from "../semantic/reliability.js";
 import { resolveNegationScope } from "../semantic/negation-scope-resolver.js";
-import { orchestrateConversation, startedBefore1997 } from "../orchestrator/conversation-orchestrator.js";
+import { orchestrateConversation, startedBefore1997, directAnswerText } from "../orchestrator/conversation-orchestrator.js";
 import { extractConversationFacts } from "../orchestrator/fact-extractor.js";
 import { analyzeJudgment } from "../orchestrator/conversational-judgment.js";
 import { analyzePatience, sensitiveSlotSuppressed } from "../semantic/conversational-patience.js";
@@ -585,7 +585,7 @@ export class ConversationProcessor {
       return;
     }
     // Respuesta automática de otro negocio: no se contesta (no es el cliente escribiendo).
-    if (isAutoReply(combinedText) && !batch.some(hasAttachments)) {
+    if ((isAutoReply(combinedText) || isChainSpam(combinedText)) && !batch.some(hasAttachments)) {
       await this.record(conversationId, "auto_reply_ignored", { customer_text: combinedText.slice(0, 300) });
       await this.memories.markProcessedMany(conversationId, messageIds);
       return;
@@ -1173,7 +1173,19 @@ export class ConversationProcessor {
     // Nunca la misma respuesta fija dos veces seguidas (Modalidad 40 repetida a Martín, 17-19 oct):
     // la segunda vez se ofrece un asesor.
     const CONSULTATIVE = /^direct:(modality_40|modality|pension_general|pension_orientation|pension_min_term|salary_pension|legitimacy|trust|operational_model|already_pensioned|disability)$/;
-    const repeatsLast = decision.reply.trim() === String(memory.ultima_respuesta_agente || "").trim();
+    // 7-dic (#12749, #12864, #12875): la misma respuesta fija salía 3 y 4 veces con otros mensajes en medio
+    // ("¿cuántas semanas tengo?" → "¿hace cuánto dejaste de cotizar?"). Cuenta como repetida si ya salió en los
+    // últimos mensajes de Mia, no solo en el último.
+    const replyTrim = decision.reply.trim();
+    const sentRecently = String(decisionSource || "").startsWith("direct:") && replyTrim.length > 40 && messagesOf(conversation)
+      .filter(m => (m?.message_type === 1 || m?.message_type === "outgoing") && m?.private !== true && String(m?.content || "").trim())
+      .slice(-8).some(m => String(m.content).trim().endsWith(replyTrim));
+    if (decisionSource === "direct:weeks_review" && (sentRecently || replyTrim === String(memory.ultima_respuesta_agente || "").trim())) {
+      // Ya se le preguntó hace cuánto dejó de cotizar y vuelve a pedir sus semanas: se le dice cómo consultarlas.
+      decision.reply = directAnswerText({ answerKey: "check_weeks" });
+      await this.record(conversationId, "repeated_answer_replaced", { source: decisionSource, to: "direct:check_weeks" });
+    }
+    const repeatsLast = decision.reply.trim() === String(memory.ultima_respuesta_agente || "").trim() || (sentRecently && decision.reply.trim() === replyTrim);
     if (CONSULTATIVE.test(decisionSource) && repeatsLast) {
       decision.reply = "Para revisar bien tu caso y resolver lo que me comentas, lo mejor es que lo vea un asesor. ¿Quieres que te comunique con uno?";
       await this.record(conversationId, "repeated_answer_replaced", { source: decisionSource });

@@ -1,4 +1,7 @@
 import { clarifyNss } from "./nss-wording.js";
+import { localClock } from "./business-hours.js";
+
+export const FOLLOW_UP_EARLIEST_HOUR = 9;
 import { NEED_MENU_TEXT } from "../sales/need-menu.js";
 
 const DOC_TIPS = {
@@ -156,6 +159,13 @@ export class FollowUpService {
     this.sentTexts = sentTexts; // textos que manda Mia mientras espera (p.ej. aviso de horario)
     this.running = false;
   }
+  // 7-dic (#12882): un cliente se quejó del seguimiento de las 7:00 a.m. en domingo (eran las 6:00 en su zona).
+  // Los seguimientos automáticos salen dentro del horario y nunca antes de las 9:00 (hora del centro de México).
+  canSendNow(now = new Date()) {
+    if (!this.isOpen(now)) return false;
+    return localClock(now, this.config?.ai?.timezone || "America/Mexico_City").hour >= FOLLOW_UP_EARLIEST_HOUR;
+  }
+
 
   async record(id, type, data) {
     try { await this.inspectorEvents?.record?.(id, type, data); } catch {}
@@ -232,10 +242,10 @@ export class FollowUpService {
         if (this.memories.get(id)?.mia_omitted?.active) { this.store.remove(id); await this.record(id, "followup_cancelled", { reason: "omitted" }); continue; }
         const windowClosed = now.getTime() > this.windowEnd(entry);
         const due = this.dueAt(entry);
-        if (!windowClosed && (due === null || now.getTime() < due || !this.isOpen(now))) continue;
+        if (!windowClosed && (due === null || now.getTime() < due || !this.canSendNow(now))) continue;
         // La plantilla de 24 h se manda en horario de atención; mientras tanto se espera.
         const useTemplate = windowClosed && this.templates?.enabled?.("followUp24h");
-        if (useTemplate && !this.isOpen(now)) continue;
+        if (useTemplate && !this.canSendNow(now)) continue;
         // La plantilla no sale pegada al último seguimiento (casos 19 y 20-oct: seguimiento a las
         // 7:00 y plantilla a las 7:50): espera al menos 12 h desde el último mensaje de Mia.
         const lastTouch = Math.max(Date.parse(entry.last_sent_at || "") || 0, Date.parse(entry.mia_at || "") || 0);

@@ -28,6 +28,9 @@ const FIXES = [
   [/\bk(?=\s+(?:precios?|costo|cuesta|sale|vale)\b)/gi, "que"],
   [/\bkisiera\b/gi, "quisiera"],
   [/\bpen[cs]ionarme\b/gi, "pensionarme"],
+  // 7-dic (#12843, #12735): "Todabia cuento con imss", "mi antiguo NNS".
+  [/\btodabia\b/gi, "todavia"],
+  [/\bNNS\b/g, "NSS"],
   // 4-dic (#12737, #12754): ".cuado.niegatiba.la.pesion… que asemo para pesionar", "para pensinarme".
   [/\bpesi[oó][nm]\b/gi, "pensión"],
   [/\b(?:pesionar|pensinar|pencionar|pesinar)(me|se|nos)?\b/gi, "pensionar$1"],

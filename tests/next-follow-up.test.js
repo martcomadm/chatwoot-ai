@@ -52,8 +52,10 @@ test("seguimientos a los 20 min, 3 h y 20 h; al cerrar la ventana pone 'no_conte
   await service.tick(at(180));
   assert.equal(state.sent.length, 2);
   await service.tick(at(1200));
+  assert.equal(state.sent.length, 2, "7-dic: a las 6:00 a.m. no sale; espera a las 9:00");
+  await service.tick(at(1380));
   assert.equal(state.sent.length, 3);
-  await service.tick(at(1300));
+  await service.tick(at(1400));
   assert.equal(state.sent.length, 3, "no hay cuarto mensaje");
   await service.tick(at(24 * 60));
   assert.deepEqual(state.labels, ["no_contesta"]);

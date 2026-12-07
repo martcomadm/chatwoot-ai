@@ -95,16 +95,16 @@ function followUpSetup({ isOpen = () => true, memory = {} } = {}) {
 
 test("al cerrarse la ventana de 24 h sin respuesta, Mia manda la plantilla 'seguimiento4' una vez y pone 'no_contesta'", async () => {
   const { service, state } = followUpSetup();
-  for (const m of [20, 180, 1200]) await service.tick(at(m));
+  for (const m of [20, 180, 1380]) await service.tick(at(m));
   assert.equal(state.sent.length, 3);
-  // El 3er seguimiento salió a las 20 h: la plantilla espera 12 h desde ahí (casos 19-20 oct).
+  // El 3er seguimiento salió a las 23 h (7-dic: no antes de las 9:00): la plantilla espera 12 h desde ahí (casos 19-20 oct).
   await service.tick(at(24 * 60));
   assert.equal(state.templates.length, 0, "no sale pegada al último seguimiento");
-  await service.tick(at(32 * 60 + 1));
+  await service.tick(at(35 * 60 + 1));
   assert.equal(state.templates.length, 1);
   assert.equal(state.templates[0].name, "seguimiento4");
   assert.deepEqual(state.labels, ["no_contesta"]);
-  await service.tick(at(34 * 60));
+  await service.tick(at(37 * 60));
   assert.equal(state.templates.length, 1, "no se repite");
 });
 

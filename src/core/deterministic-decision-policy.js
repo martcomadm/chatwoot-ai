@@ -9,6 +9,9 @@ export const FACT_LOCKED_TYPES = new Set([
   "pension_purpose",
   // 4-dic: "¿puedo sacar el fondo de Infonavit?".
   "infonavit_withdrawal",
+  // 7-dic: "¿cómo sé si tengo AFORE?", "no me han pagado mi pensión".
+  "afore_lookup",
+  "pension_not_paid",
   "credit_payment", "advice_cost", "afore_withdrawal", "business_hours", "infonavit_credit_eligibility", "afore_statement", "pension_already_granted",
   "pension_amount", "office_visit", "company_workers", "invoice", "registration_how",
   "missing_weeks",
