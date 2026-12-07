@@ -15,7 +15,9 @@ import { operationsAppPage } from "./ui/operations-app.js";
 import { publicSale } from "./sale-store.js";
 import { RETURN_TARGETS } from "./workflow-engine.js";
 import { openSaleFromChat, canMoveMiaChat, MOVE_TARGETS } from "./manual-sale.js";
-import { AREAS, ACTION_AREAS, QUEUE_LABELS, areaForQueue, canLeaveNote, canRequestCall, canRunAction, canSeeSale, hasArea, normalizeAreas, seesAllQueues, visibleQueues } from "./access/areas.js";
+import { billingView, REMINDER_TEMPLATES } from "./client-billing.js";
+import { sendPaymentReminder } from "./client-billing-service.js";
+import { extraAreasFor, AREAS, ACTION_AREAS, QUEUE_LABELS, areaForQueue, canLeaveNote, canRequestCall, canRunAction, canSeeSale, hasArea, normalizeAreas, seesAllQueues, visibleQueues } from "./access/areas.js";
 import { LoginThrottle, REQUEST_HEADER, actorOf, clearSessionCookie, createAuthenticator, requireArea, requireUser, sessionCookie } from "./access/auth.js";
 import { normalizeUsername } from "./access/user-store.js";
 import { CASE_KIND_LABELS, CASE_STATUS_LABELS } from "./customer-service/case-store.js";
@@ -38,13 +40,15 @@ function saleView(sale, alertHours, { withEvents = true } = {}) {
     hours_in_queue: Math.round(hoursInQueue(sale) * 10) / 10,
     urgency: urgencyOf(sale, alertHours),
     limit_hours: alertHours?.[sale.queue] ?? null,
+    // 7-dic: cobro mensual de clientes completados (pestaña Clientes).
+    ...(sale.queue === "completed" ? { billing: billingView(sale) } : {}),
   };
 }
 
 const PWA_DIR = new URL("./ui/pwa/", import.meta.url);
 const PWA_FILES = { "icon-192.png": "image/png", "icon-512.png": "image/png", "icon-180.png": "image/png", "manifest.webmanifest": "application/manifest+json", "alerta.mp3": "audio/mpeg" };
 
-export function createOperationsRouter({ config, saleStore, workflow, memories, inspectorEvents, buffer, users, sessions, settings, audit, notifier = null, push = null, chatwoot = null, selfSenders = null, customerService = null, miaConsole = null, teamAnswers = null, learningInbox = null, replyFeedback = null, experiments = null, reactivation = null, weeklyReview = null, aiUsage = null }) {
+export function createOperationsRouter({ config, saleStore, workflow, memories, inspectorEvents, buffer, users, sessions, settings, audit, notifier = null, push = null, chatwoot = null, selfSenders = null, customerService = null, miaConsole = null, templates = null, teamAnswers = null, learningInbox = null, replyFeedback = null, experiments = null, reactivation = null, weeklyReview = null, aiUsage = null }) {
   const router = express.Router();
   const throttle = new LoginThrottle();
   const authenticate = createAuthenticator({ users, sessions, legacyToken: config.operations?.token || "" });
@@ -160,7 +164,7 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
     res.json({
       user,
       unread_notifications: notifier?.inbox?.unread?.(user.username) || 0,
-      areas: [...AREAS.filter(area => !["calidad", "chats_mia"].includes(area.key) && hasArea(user, area.key)).map(area => ({ ...area })), ...(canSeeMiaChats(user) ? [{ key: "chats", label: "Chats de Mia", queue: null }] : []), ...(canTeachMia(user) ? [{ key: "respuestas", label: "Respuestas de Mia", queue: null }] : [])],
+      areas: [...AREAS.filter(area => !["calidad", "chats_mia"].includes(area.key) && hasArea(user, area.key)).flatMap(area => area.key === "cobranza" ? [{ ...area }, ...extraAreasFor(user)] : [{ ...area }]), ...(!hasArea(user, "cobranza") ? extraAreasFor(user) : []), ...(canSeeMiaChats(user) ? [{ key: "chats", label: "Chats de Mia", queue: null }] : []), ...(canTeachMia(user) ? [{ key: "respuestas", label: "Respuestas de Mia", queue: null }] : [])],
       visible_queues: visibleQueues(user),
       queue_labels: QUEUE_LABELS,
       can: {
@@ -174,6 +178,7 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
         lab: hasArea(user, "admin") && String(config.appEnv || "").toLowerCase() === "next",
       },
       move_targets: MOVE_TARGETS,
+      reminder_templates: REMINDER_TEMPLATES,
       return_targets: Object.fromEntries(Object.entries(RETURN_TARGETS).map(([key, value]) => [key, value.label])),
       alert_hours: alertHours(),
       accounts_image_configured: Boolean(settings.accountsImage()),
@@ -726,7 +731,7 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
       const sale = visibleSale(req, res);
       if (!sale) return;
       // Mientras Atención a Clientes lo tiene, el área no lo mueve (Supervisión sí puede).
-      if (sale.service?.open && !String(action).startsWith("supervision/") && !(req.opsUser?.areas || []).includes("admin")) return res.status(409).json({ error: "El expediente está en Atención a Clientes; espera a que lo regresen", code: "in_service" });
+      if (sale.service?.open && !String(action).startsWith("supervision/") && !String(action).startsWith("billing/") && !(req.opsUser?.areas || []).includes("admin")) return res.status(409).json({ error: "El expediente está en Atención a Clientes; espera a que lo regresen", code: "in_service" });
       try {
         const body = { ...(req.body || {}), by: req.opsUser.name };
         const result = saleStore.runAs(actorOf(req.opsUser), () => handler(req, body, sale));
@@ -804,6 +809,23 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
   router.post(salePath("payment/issue"), areaAction("payment/issue", (req, body) => workflow.reportPaymentIssue(req.params.id, body)));
   router.post(salePath("payment/reopen"), areaAction("payment/reopen", (req, body) => workflow.reopenPayment(req.params.id, body)));
   router.post(salePath("payment/validate"), areaAction("payment/validate", (req, body) => workflow.validatePayment(req.params.id, body)));
+  // 7-dic: Clientes — cobro mensual de completados (Captura).
+  router.post(salePath("billing/payment"), areaAction("billing/payment", (req, body) => workflow.registerMonthlyPayment(req.params.id, body)));
+  router.post(salePath("billing/day"), areaAction("billing/day", (req, body) => workflow.setBillingDay(req.params.id, body)));
+  router.post(salePath("billing/assign"), areaAction("billing/assign", (req, body) => {
+    const target = body.username ? users.get(body.username) : null;
+    if (body.username && (!target || !target.active || !hasArea(target, "captura"))) throw new Error("El responsable debe ser alguien activo de Captura");
+    return workflow.assignBilling(req.params.id, { username: target?.username || null, name: target?.name || null, by: body.by });
+  }));
+  router.post(salePath("billing/remind"), async (req, res) => {
+    if (!canRunAction(req.opsUser, "billing/remind")) return res.status(403).json({ error: "Esta acción corresponde a Captura", code: "forbidden" });
+    const sale = visibleSale(req, res);
+    if (!sale) return;
+    try {
+      const result = await sendPaymentReminder({ workflow, saleStore, memories, chatwoot, templates }, { saleId: sale.sale_id, user: req.opsUser, template: req.body?.template });
+      res.json({ ok: true, via: result.via, sale: saleView(result.sale, alertHours()) });
+    } catch (error) { fail(res, error); }
+  });
 
   // Tomar / soltar un expediente de la cola propia.
   router.post(salePath("take"), (req, res) => {
@@ -847,8 +869,10 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
   });
 
   // Personas activas por área (para asignar expedientes).
-  router.get("/operations/api/people", requireArea("supervision"), (req, res) => {
+  router.get("/operations/api/people", (req, res) => {
     const area = String(req.query.area || "");
+    // 7-dic: Captura también ve a la gente de Captura (cambiar responsable en Clientes).
+    if (!hasArea(req.opsUser, "supervision") && !(area === "captura" && hasArea(req.opsUser, "captura"))) return res.status(403).json({ error: "Sin permiso", code: "forbidden" });
     res.json({ items: users.list().filter(user => user.active && (!area || user.areas.includes(area))).map(user => ({ username: user.username, name: user.name, areas: user.areas })) });
   });
 

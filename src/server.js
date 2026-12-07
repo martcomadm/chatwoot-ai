@@ -50,6 +50,7 @@ import { MiaConsole } from "./inspector/mia-console.js";
 import { outOfScheduleMessage, parseSchedule } from "./core/business-hours.js";
 import path from "node:path";
 import { WhatsAppTemplates } from "./chatwoot/whatsapp-templates.js";
+import { notifyBillingAssignee } from "./operations/client-billing-service.js";
 
 // Última barrera: una promesa rechazada sin manejar se registra en vez de tumbar el
 // servicio (Node termina el proceso por defecto y se perderían los mensajes en espera).
@@ -160,12 +161,16 @@ try {
   for (const emitter of [saleStore, opsNotifier, caseStore]) emitter?.setMaxListeners?.(500);
   const customerService = new CustomerService({ store: caseStore, users: opsUsers, chatwoot, notifier: opsNotifier, isOpen: () => processor.inSchedule(), autoCases: false });
   customerService.start();
-  // 7-dic: a Atención a Clientes ya no entran casos automáticos (lo que Mia canaliza, lo asignado en Chatwoot, clientes
-  // que vuelven a escribir). Solo los que una persona manda con el botón y las ventas completadas (pago validado).
-  workflowBridge.onCompletedSale = sale => customerService.openCase({ conversation_id: sale.conversation_id, kind: "completed_sale", reason: "Pago validado: trámite completado", sale });
+  // 7-dic: a Atención a Clientes solo entran los casos que una persona manda con el botón. Los clientes completados
+  // (pago validado) los sigue Captura en la pestaña Clientes.
   // Revisión de semanas: con los capturistas (2-nov).
   processor.captureReview = new CaptureReviewRouter({ users: opsUsers, chatwoot, notifier: opsNotifier, file: path.join(config.storage.dataDir, "capture-review-rotation.json") });
-  processor.onCustomerServiceMessage = (conversationId, text, sale) => customerService.customerWrote(conversationId, text, { sale });
+  // 7-dic: si es un cliente completado, también se avisa a su responsable de la pestaña Clientes (Captura).
+  const billingPings = new Map();
+  processor.onCustomerServiceMessage = async (conversationId, text, sale) => {
+    try { await notifyBillingAssignee(opsNotifier, sale ? saleStore.get(sale.sale_id) || sale : null, text, { cache: billingPings }); } catch {}
+    return customerService.customerWrote(conversationId, text, { sale });
+  };
   // Reactivación de prospectos con plantillas aprobadas (5-nov). Apagada hasta encenderla en Operations.
   const reactivation = new ReactivationService({ memories, inspectorEvents, templates, chatwoot, settings: opsSettings, miaAgentId: config.chatwoot.agentId, selfSenders, isOpen: now => processor.inSchedule(now) });
   reactivation.start();
@@ -258,7 +263,7 @@ try {
   // Aprendizaje semanal (9-nov): cada lunes 8:00 revisa la semana y propone respuestas a Supervisión.
   const weeklyReview = new WeeklyReviewService({ file: path.join(config.storage.dataDir, "mia-weekly-reviews.json"), memories, inspectorEvents, learningInbox, ai, experiments, notifier: opsNotifier });
   weeklyReview.start();
-  app.use(createOperationsRouter({ config, saleStore, workflow, memories, inspectorEvents, buffer, users: opsUsers, sessions: opsSessions, settings: opsSettings, audit: opsAudit, notifier: opsNotifier, push: opsPush, chatwoot, selfSenders, customerService, miaConsole, teamAnswers, learningInbox, replyFeedback, experiments, reactivation, weeklyReview, aiUsage: () => ai.usage() }));
+  app.use(createOperationsRouter({ config, saleStore, workflow, memories, inspectorEvents, buffer, users: opsUsers, sessions: opsSessions, settings: opsSettings, audit: opsAudit, notifier: opsNotifier, push: opsPush, chatwoot, selfSenders, customerService, miaConsole, templates, teamAnswers, learningInbox, replyFeedback, experiments, reactivation, weeklyReview, aiUsage: () => ai.usage() }));
   app.use(createRouter({ config, memories, buffer, inspectorEvents, handoffRotation, operationsConfig, chatwoot, miaConsole }));
 
   app.listen(config.port, "0.0.0.0", () => {

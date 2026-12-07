@@ -65,7 +65,18 @@ export const ACTION_AREAS = Object.freeze({
   // Baja por falta de pago y reactivación: Supervisión y Cobranza (26-oct).
   "supervision/drop": ["supervision", "cobranza"],
   "supervision/reactivate": ["supervision", "cobranza"],
+  // 7-dic: pestaña Clientes (cobro mensual de completados), la lleva Captura.
+  "billing/remind": "captura",
+  "billing/payment": "captura",
+  "billing/day": "captura",
+  "billing/assign": "captura",
 });
+
+// 7-dic: pestañas que no son un área de usuario. "Clientes" (después de Cobranza): quien es de Captura (y
+// Supervisión/Admin) da seguimiento a los clientes completados.
+export function extraAreasFor(user) {
+  return hasArea(user, "captura") ? [{ key: "clientes", label: "Clientes", queue: null }] : [];
+}
 
 export function normalizeAreas(input) {
   const list = Array.isArray(input) ? input : String(input || "").split(",");
@@ -90,6 +101,8 @@ export function visibleQueues(user) {
   const queues = WORK_AREAS.filter(area => (user?.areas || []).includes(area.key)).map(area => area.queue);
   // Cobranza también ve los completados (para dar de baja a quien deja de pagar) y las bajas por falta de pago.
   if ((user?.areas || []).includes("cobranza")) queues.push("completed", "dropped", "cancelled");
+  // 7-dic: Captura da seguimiento a los clientes completados (pestaña Clientes).
+  if ((user?.areas || []).includes("captura")) queues.push("completed");
   return [...new Set(queues)];
 }
 

@@ -16,7 +16,8 @@ const STAGES = [["capture", "Captura"], ["validation", "Validación"], ["validit
 const AREA_INTRO = {
   respuestas: "Enséñale a Mia sin esperar un despliegue: lo que guardes aquí lo usa desde el siguiente mensaje. Si pones frases del cliente, cuando un mensaje las contenga Mia contesta con tu texto exacto.",
   chats: "Todas las conversaciones que atiende Mia. Si ves un chat que se está perdiendo, intervén: el chat pasa a ti en Chatwoot y Mia deja de contestar hasta que lo regreses.",
-  atencion: "Clientes con su trámite completado, casos que Mia canaliza y clientes activos que vuelven a escribir. Se asignan por turnos.",
+  atencion: "Casos que el equipo envía con el botón \"Enviar a Atención a Clientes\". Se asignan por turnos.",
+  clientes: "Clientes con su trámite completado: su fecha de pago mensual, recordatorios y el registro del pago de cada mes. Cada cliente lo sigue quien hizo su captura.",
   observador: "Sigue en qué etapa va cada venta, de Captura a Cobranza. Solo lectura: puedes ver los expedientes, pero no modificarlos.",
   captura: "Expedientes autorizados por el cliente, listos para dar de alta.",
   validacion: "Altas capturadas que esperan revisión de datos y documentos.",
@@ -417,7 +418,7 @@ function syncUrl() {
 async function go(view) {
   if (view === state.view) return;
   state.view = view;
-  state.filter = { assignee: "all", docs: "all", search: "", queue: "active" };
+  state.filter = { assignee: "all", docs: "all", search: "", queue: "active", clientAssignee: "me", clientStatus: "all" };
   closePanel(false);
   closeCasePanel();
   syncUrl();
@@ -445,6 +446,11 @@ function renderShell() {
       const items = salesForArea(area.key);
       const late = items.filter(sale => sale.urgency === "overdue" || sale.urgency === "issue").length;
       count = late ? `<span class="nav-count alert" title="${late} atrasados o con incidencia">${items.length}</span>` : `<span class="nav-count">${items.length}</span>`;
+    }
+    if (area.key === "clientes") {
+      const mine = clientSales().filter(sale => sale.billing?.assignee?.username === me.user.username);
+      const due = mine.filter(sale => ["overdue", "due_soon"].includes(sale.billing?.status)).length;
+      count = due ? `<span class="nav-count alert" title="${due} con pago vencido o por vencer">${due}</span>` : "";
     }
     const sep = area.key === "supervision" && me.areas.some(item => WORK_AREAS.includes(item.key)) ? `<div class="nav-sep" role="presentation"></div>` : "";
     return `${sep}<button class="nav-item" style="--area:${areaVar(area.key)}" data-go="${area.key}" ${state.view === area.key ? 'aria-current="page"' : ""}><span>${esc(area.label)}</span>${count}</button>`;
@@ -512,10 +518,62 @@ async function renderView() {
   if (state.view === "supervision") return renderSupervision(view);
   if (state.view === "observador") return renderObserver(view);
   if (state.view === "atencion") return renderCustomerService(view);
+  if (state.view === "clientes") return renderClients(view);
   if (state.view === "chats") return renderMiaChats(view);
   if (state.view === "respuestas") return renderMiaAnswers(view);
   if (state.view === "notificaciones") return renderNotifications(view);
   if (state.view === "admin") return renderAdmin(view);
+}
+
+// ── Clientes (7-dic): cobro mensual de clientes completados, lo lleva Captura ──────────
+const BILLING_STATUS = { overdue: "Vencido", due_soon: "Por vencer", ok: "Al corriente" };
+function clientSales() { return (state.sales || []).filter(sale => sale.queue === "completed" && sale.billing); }
+function billingChip(b) {
+  if (!b) return "";
+  const days = Number(b.days_to_due);
+  const when = b.status === "overdue" ? `hace ${-days} ${-days === 1 ? "día" : "días"}` : days === 0 ? "hoy" : `en ${days} ${days === 1 ? "día" : "días"}`;
+  const tone = b.status === "overdue" ? "bad" : b.status === "due_soon" ? "warn" : "ok";
+  return `<span class="tag ${tone}">${esc(BILLING_STATUS[b.status] || "")} · ${esc(when)}</span>`;
+}
+function renderClients(view) {
+  const f = state.filter;
+  const me = state.me.user.username;
+  const all = clientSales();
+  const search = String(f.search || "").toLowerCase();
+  const rank = { overdue: 0, due_soon: 1, ok: 2 };
+  const items = all.filter(sale => {
+    const who = sale.billing?.assignee?.username || null;
+    if (f.clientAssignee === "me" && who !== me) return false;
+    if (f.clientAssignee === "none" && who) return false;
+    if (f.clientStatus !== "all" && sale.billing?.status !== f.clientStatus) return false;
+    if (search && ![sale.sale_id, sale.customer?.nombre, sale.customer?.telefono, sale.customer?.curp, sale.customer?.nss].some(v => String(v || "").toLowerCase().includes(search))) return false;
+    return true;
+  }).sort((a, b) => (rank[a.billing.status] ?? 3) - (rank[b.billing.status] ?? 3) || String(a.billing.next_due).localeCompare(String(b.billing.next_due)));
+  const overdue = all.filter(s => s.billing.status === "overdue").length;
+  const soon = all.filter(s => s.billing.status === "due_soon").length;
+  const summary = [`${all.length} clientes`, overdue ? `${overdue} con pago vencido` : null, soon ? `${soon} por vencer` : null].filter(Boolean).join(", ");
+  view.style.setProperty("--area", areaVar("clientes"));
+  const head = `<div class="queue-row queue-head" role="row"><span>Cliente</span><span>Próximo pago</span><span>Plan</span><span>Último recordatorio</span><span>Responsable</span><span>Pagos registrados</span></div>`;
+  const rows = items.map(sale => {
+    const b = sale.billing;
+    const last = b.last_reminder;
+    return `<button class="queue-row" role="row" data-sale="${esc(sale.sale_id)}" style="--area:${areaVar("clientes")}" ${state.saleId === sale.sale_id ? 'aria-current="true"' : ""}>
+      <span class="cell-customer"><strong>${esc(sale.customer?.nombre || "Cliente sin nombre")}</strong><small class="mono">${esc(sale.sale_id)}</small></span>
+      <span>${esc(dateOnly(b.next_due + "T12:00:00"))}<span class="cell-sub">${billingChip(b)}</span></span>
+      <span>${esc(planLabel(sale.sale?.plan))}<span class="cell-sub">${money(b.amount)}</span></span>
+      <span>${last ? `${esc(dateTime(last.at))}<span class="cell-sub">${esc(last.by || "")}</span>` : '<span class="muted">Ninguno</span>'}</span>
+      <span>${b.assignee ? esc(b.assignee.name) : '<span class="muted">Sin asignar</span>'}</span>
+      <span>${esc(String((b.payments || []).length))}</span>
+    </button>`;
+  }).join("");
+  setViewHtml(view, `
+    ${pageHead("clientes", "Clientes", AREA_INTRO.clientes, `<p class="muted" style="margin:0">${esc(summary)}</p>`)}
+    <div class="toolbar">
+      ${segmented("clientAssignee", f.clientAssignee, [["me", "Míos"], ["all", "Todos"], ["none", "Sin asignar"]])}
+      ${segmented("clientStatus", f.clientStatus, [["all", "Todos"], ["overdue", "Vencidos"], ["due_soon", "Por vencer"], ["ok", "Al corriente"]])}
+      <input class="input" type="search" placeholder="Buscar nombre, folio, CURP, NSS, teléfono" value="${esc(f.search)}" data-search aria-label="Buscar clientes">
+    </div>
+    <div class="queue" role="table" aria-label="Clientes">${items.length ? head + rows : `<div class="empty"><strong>Sin clientes con estos filtros</strong>Aquí aparecen los expedientes completados (pago validado por Cobranza).</div>`}</div>`);
 }
 
 // ── Observador: seguimiento de todas las ventas, solo lectura ──────────
@@ -733,6 +791,8 @@ const ACT_META = {
   "sup-reactivate": ["main", "check"], "sup-drop": ["issue", "alert", "Guarda su adeudo"], "sup-cancel": ["issue", "x"],
   "sup-assign": ["sup", "user", "Elegir responsable"], "sup-plan": ["sup", "tag", "Plan 1 ↔ Plan 2"], "sup-name": ["sup", "pencil"],
   "sup-return": ["sup", "swap", "Mover a otra etapa"],
+  "billing-remind": ["main", "money", "Mia le manda el recordatorio"], "billing-payment": ["main", "upload", "La fecha pasa al mes siguiente"],
+  "billing-day": ["data", "calendar", "Día del mes en que paga"], "billing-assign": ["data", "user", "Quién de Captura lo sigue"],
 };
 const ACT_GROUPS = [["data", "Datos del expediente"], ["client", "Con el cliente"], ["issue", "Correcciones e incidencias"], ["sup", ""]];
 function actIcon(name) { return `<svg class="act-ico" viewBox="0 0 24 24" aria-hidden="true">${ACT_ICONS[name] || ACT_ICONS.pencil}</svg>`; }
@@ -806,6 +866,13 @@ function areaActions(sale) {
     if (sale.status === "payment_received") { add("payment-validate", "Validar pago y cerrar", "primary"); add("payment-issue", "Reportar incidencia", "danger"); }
     if (sale.status === "payment_issue") add("payment-reopen", "Reabrir pago", "primary");
   }
+  // 7-dic: Clientes — cobro mensual de completados (Captura).
+  if (sale.queue === "completed" && sale.billing && hasArea("captura")) {
+    add("billing-remind", "Recordar pago", "primary");
+    add("billing-payment", "Registrar pago del mes");
+    add("billing-day", "Cambiar día de pago");
+    add("billing-assign", "Cambiar responsable");
+  }
   // Solicitar llamada: el área que tiene el expediente o Supervisión, en cualquier etapa activa.
   if (!["completed", "cancelled", "dropped"].includes(sale.queue) && (canAct(sale, QUEUE_AREA[sale.queue]) || hasArea("supervision"))) {
     add("capture-call", "Solicitar llamada");
@@ -855,6 +922,14 @@ function stageInfo(sale) {
   if (sale.payment?.received) facts.push(["Comprobante", sale.payment.proof_url ? `<a href="${esc(sale.payment.proof_url)}" target="_blank" rel="noopener">${esc(sale.payment.proof_name || "Ver comprobante")}</a>` : esc(sale.payment.proof_name || "Registrado")]);
   if (sale.payment?.reference) facts.push(["Referencia", `<span class="mono">${esc(sale.payment.reference)}</span>`]);
   if (sale.payment?.validated) facts.push(["Pago validado", `${sale.payment.validated_by || ""}, ${dateTime(sale.payment.validated_at)}`]);
+  // 7-dic: cobro mensual (pestaña Clientes).
+  if (sale.billing) {
+    const b = sale.billing;
+    facts.push(["Próximo pago", `<span>${esc(dateOnly(b.next_due + "T12:00:00"))} · ${esc(money(b.amount))} (día ${esc(String(b.due_day))} de cada mes) ${billingChip(b)}</span>`]);
+    facts.push(["Responsable (Clientes)", b.assignee?.name || "Sin asignar"]);
+    if ((b.payments || []).length) facts.push(["Pagos del mes", `<span>${b.payments.slice(-6).reverse().map(p => esc(`${dateOnly(p.period + "T12:00:00")}: ${money(p.amount)}${p.proof_name ? ` · ${p.proof_name}` : ""}${p.registered_by ? ` (${p.registered_by})` : ""}`)).join("<br>")}</span>`]);
+    if ((b.reminders || []).length) facts.push(["Recordatorios", `<span>${b.reminders.slice(-5).reverse().map(r => esc(`${dateTime(r.at)} · ${r.via === "template" ? `plantilla ${r.template}` : "mensaje"}${r.by ? ` (${r.by})` : ""}`)).join("<br>")}</span>`]);
+  }
   const factHtml = facts.length ? `<dl class="facts" style="margin-top:${parts.length ? "12px" : "0"}">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v.startsWith("<") ? v : esc(v)}</dd></div>`).join("")}</dl>` : "";
   return parts.join("") + factHtml;
 }
@@ -1111,6 +1186,31 @@ async function saleAction(action) {
     case "payment-receive": {
       const data = await ask({ title: "Registrar comprobante", text: "Usa esto si el cliente envió el comprobante por otro medio. Los que llegan por WhatsApp se registran solos.", fields: [{ name: "proof_name", label: "Nombre o descripción del comprobante", required: true, value: "comprobante.pdf" }, { name: "reference", label: "Referencia bancaria (opcional)", mono: true }], confirm: "Registrar", area });
       if (data) done = await post("payment/receive", data, "Comprobante registrado");
+      break;
+    }
+    case "billing-remind": {
+      const b = sale.billing || {};
+      const templates = Object.entries(state.me.reminder_templates || {});
+      const data = await ask({ title: "Recordar pago", text: `Próximo pago: <strong>${esc(dateOnly(b.next_due + "T12:00:00"))}</strong> por <strong>${money(b.amount)}</strong>. Si el cliente escribió en las últimas 24 h, Mia le manda un mensaje con el monto y la fecha. Si no, WhatsApp solo deja mandar una plantilla aprobada: elige cuál (se usa solo en ese caso).`, fields: [{ name: "template", label: "Plantilla (si pasaron más de 24 h)", type: "select", value: "seguimientocobro1", options: templates }], confirm: "Mandar recordatorio", area });
+      if (data) done = await post("billing/remind", data, "Recordatorio enviado");
+      break;
+    }
+    case "billing-payment": {
+      const b = sale.billing || {};
+      const data = await ask({ title: "Registrar pago del mes", text: `Pago del <strong>${esc(dateOnly(b.next_due + "T12:00:00"))}</strong>. Al registrarlo, la próxima fecha pasa al mes siguiente.`, fields: [{ name: "proof_name", label: "Comprobante (nombre o descripción)", required: true, placeholder: "Ej. transferencia BBVA" }, { name: "reference", label: "Referencia (opcional)" }, { name: "amount", label: "Monto", type: "number", value: String(b.amount || "") }], confirm: "Registrar pago", area });
+      if (data) done = await post("billing/payment", data, "Pago del mes registrado");
+      break;
+    }
+    case "billing-day": {
+      const data = await ask({ title: "Cambiar día de pago", text: "Día del mes en que el cliente paga. Si el mes es más corto (por ejemplo, 31 en febrero), se toma el último día.", fields: [{ name: "day", label: "Día del mes (1 a 31)", type: "number", required: true, value: String(sale.billing?.due_day || "") }], confirm: "Guardar", area });
+      if (data) done = await post("billing/day", { day: Number(data.day) }, "Día de pago actualizado");
+      break;
+    }
+    case "billing-assign": {
+      let people = [];
+      try { people = (await api("/operations/api/people?area=captura")).items || []; } catch {}
+      const data = await ask({ title: "Cambiar responsable", fields: [{ name: "username", label: "Responsable", type: "select", value: sale.billing?.assignee?.username || "", options: [["", "Sin asignar"], ...people.map(u => [u.username, u.name])] }], confirm: "Guardar", area });
+      if (data) done = await post("billing/assign", data, "Responsable actualizado");
       break;
     }
     case "payment-validate": {

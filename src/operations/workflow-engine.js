@@ -7,6 +7,8 @@
 // el cambio con store.update(id, patch, tipoDeEvento, detalles), que además registra
 // el evento en el historial del expediente y avisa al bridge de Chatwoot.
 
+import { currentBilling, initialBilling, monthWithDay, planPrice } from "./client-billing.js";
+
 export const SALE_STATUSES = Object.freeze({
   AUTHORIZED: "authorized",
   WAITING_CAPTURE: "waiting_capture",
@@ -440,7 +442,46 @@ export class SaleWorkflowEngine {
       queue: "completed",
       payment: { ...sale.payment, validated: true, validated_at: validatedAt, validated_by: payload.by || null, issue: null, notes: payload.notes || sale.payment?.notes || "" },
       completed_at: validatedAt,
+      // 7-dic: datos de cobro mensual para la pestaña Clientes (Captura).
+      billing: sale.billing?.next_due ? sale.billing : initialBilling({ ...sale, payment: { ...sale.payment, validated_at: validatedAt } }),
     }, "payment.validated", { by: payload.by || null, validated_at: validatedAt });
+  }
+
+  // ── Clientes (7-dic): cobro mensual de clientes completados, lo lleva Captura ──────────────
+  completedForBilling(id) {
+    const sale = this.mustGet(id);
+    if (sale.status !== SALE_STATUSES.COMPLETED) throw new Error("Solo los expedientes completados tienen cobro mensual");
+    return { sale, billing: currentBilling(sale) };
+  }
+
+  registerMonthlyPayment(id, payload = {}) {
+    const { sale, billing } = this.completedForBilling(id);
+    const proof = proofFrom(payload);
+    if (!proof.proof_url && !proof.proof_name && !String(payload.reference || "").trim()) throw new Error("Se requiere comprobante o referencia del pago");
+    const at = new Date().toISOString();
+    const payment = { period: billing.next_due, amount: Number(payload.amount) || planPrice(sale), reference: payload.reference || null, ...proof, registered_at: at, registered_by: payload.by || null, notes: payload.notes || "" };
+    const next = monthWithDay(billing.next_due, 1, billing.due_day);
+    return this.store.update(id, { billing: { ...billing, payments: [...(billing.payments || []), payment].slice(-60), next_due: next } }, "billing.payment_registered", { period: payment.period, next_due: next, by: payload.by || null });
+  }
+
+  setBillingDay(id, payload = {}) {
+    const { billing } = this.completedForBilling(id);
+    const day = Number(payload.day);
+    if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error("El día de pago debe ser del 1 al 31");
+    const next = monthWithDay(billing.next_due, 0, day);
+    return this.store.update(id, { billing: { ...billing, due_day: day, next_due: next } }, "billing.day_changed", { from: billing.due_day, to: day, next_due: next, by: payload.by || null });
+  }
+
+  assignBilling(id, payload = {}) {
+    const { billing } = this.completedForBilling(id);
+    const who = payload.username ? { username: String(payload.username), name: String(payload.name || payload.username) } : null;
+    return this.store.update(id, { billing: { ...billing, assignee: who } }, "billing.assigned", { to: who?.name || null, by: payload.by || null });
+  }
+
+  recordBillingReminder(id, payload = {}) {
+    const { billing } = this.completedForBilling(id);
+    const reminder = { at: new Date().toISOString(), by: payload.by || null, via: payload.via, template: payload.template || null, text: String(payload.text || "").slice(0, 600), due: billing.next_due };
+    return this.store.update(id, { billing: { ...billing, reminders: [...(billing.reminders || []), reminder].slice(-60) } }, "billing.reminder_sent", { via: reminder.via, template: reminder.template, due: reminder.due, by: reminder.by });
   }
 
   // ── Supervisión ──────────────────────────────────────────────────────────

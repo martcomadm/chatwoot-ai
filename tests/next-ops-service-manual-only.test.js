@@ -34,9 +34,9 @@ test("el botón (caso manual) sigue funcionando", async () => {
   assert.equal(c.kind, "escalated");
 });
 
-test("el servidor ya no conecta lo que Mia canaliza; la venta completada sí sigue pasando a Atención", () => {
+test("el servidor ya no conecta lo que Mia canaliza ni la venta completada (esa ahora la sigue Captura en Clientes)", () => {
   const src = fs.readFileSync(new URL("../src/server.js", import.meta.url), "utf8");
-  assert.match(src, /^\s*workflowBridge\.onCompletedSale\s*=.*kind: "completed_sale"/m);
+  assert.doesNotMatch(src, /^\s*workflowBridge\.onCompletedSale\s*=/m);
   assert.doesNotMatch(src, /^\s*processor\.onCustomerServiceCase\s*=/m);
   assert.doesNotMatch(src, /^\s*customerService\.startChatwootSync\(/m);
   assert.match(src, /new CustomerService\(\{[^}]*autoCases: false/);
