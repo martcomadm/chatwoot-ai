@@ -36,7 +36,7 @@ test("un caso especializado de Mia se asigna por turnos a Captura con el mismo m
   const reason = "El cliente requiere una proyección o cálculo individual de pensión.";
   await p.transferToCustomerService(501, { messages: [] }, reason, { nombre: "Juan Ficticio" }, { kind: "specialized_pension" });
   assert.equal(sent.length, 1);
-  assert.match(sent[0], /Para revisar correctamente esa parte de tu caso/);
+  assert.equal(sent[0], "Para revisar correctamente esa parte de tu caso necesito apoyo de nuestro equipo. Voy a canalizar tu conversación y les dejaré el contexto de lo que ya revisamos para que no tengas que repetir la información.");
   assert.equal(notes.length, 1);
   assert.match(notes[0], /^MÍA → CAPTURA \(caso especializado\)\nMotivo: El cliente requiere una proyección/);
   assert.match(notes[0], /Resumen del caso/);
@@ -47,4 +47,19 @@ test("un caso especializado de Mia se asigna por turnos a Captura con el mismo m
   // El siguiente le toca a la otra persona de Captura.
   await p.transferToCustomerService(502, { messages: [] }, reason, {}, {});
   assert.deepEqual(assigned.at(-1), [502, 62]);
+});
+
+test("quien pide hablar con una persona también pasa por turnos a Captura; la llamada sigue con asesores", async () => {
+  const { p, sent, notes, assigned, notices } = setup();
+  const advisors = [];
+  p.humanHandoffRouter = { async route() { throw new Error("no debe usarse la rotación de atención humana"); } };
+  p.handoffRouter = { async route({ conversationId }) { advisors.push(conversationId); return { status: "completed" }; } };
+  await p.transfer(601, { messages: [] }, "Consulta relacionada con ISSSTE; requiere revisión humana.", { nombre: "Rosa Ficticia" });
+  assert.match(sent[0], /le pido a un asesor de nuestro equipo/);
+  assert.match(notes[0], /^MÍA → CAPTURA \(pidió hablar con una persona\)\nMotivo: Consulta relacionada con ISSSTE/);
+  assert.deepEqual(assigned, [[601, 61]]);
+  assert.match(notices[0].title, /pidió hablar con una persona/);
+  await p.transfer(602, { messages: [] }, "Pide que le llamen", {}, { call: true });
+  assert.deepEqual(advisors, [602]);
+  assert.equal(assigned.length, 1);
 });

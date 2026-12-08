@@ -224,8 +224,15 @@ export class ConversationProcessor {
   async transfer(conversationId, conversation, reason, memory, { customerText = null, call = false } = {}) {
     await this.labels.mergeSafe(conversationId, [this.config.ai.validationLabel], [], conversation);
     const summary = await this.safeAi(conversationId, "handoff_summary", () => this.ai.handoffSummary(conversation, reason, memory), `RESUMEN NO DISPONIBLE (falló la IA)\nMotivo de transferencia: ${reason}\nRevisa el historial de la conversación.`);
-    await this.chatwoot.sendMessage(conversationId, summary, true);
+    // 8-dic: quien pide hablar con una persona (no una llamada) también pasa por turnos a Captura.
+    const toCapture = !call && Boolean(this.captureReview);
+    await this.chatwoot.sendMessage(conversationId, toCapture ? `MÍA → CAPTURA (pidió hablar con una persona)\nMotivo: ${reason}\n\n${summary}` : summary, true);
     await this.chatwoot.sendMessage(conversationId, customerText || "Claro, le pido a un asesor de nuestro equipo que continúe contigo por aquí. Ya le paso lo que platicamos para que no tengas que repetirlo; en un momento te escribe.");
+    if (toCapture) {
+      const routed = await this.captureReview.route({ conversationId, reason, customer: { nombre: memory?.nombre || null }, title: "Cliente pidió hablar con una persona" });
+      await this.record(conversationId, "handoff", { reason, routed: { agent: routed?.agent || null, assigned: Boolean(routed?.assigned) }, rotation: "captura" });
+      return routed;
+    }
     let routed = null;
     const human = !call && this.humanHandoffRouter ? this.humanHandoffRouter : null;
     const router = human || this.handoffRouter;
@@ -261,7 +268,7 @@ export class ConversationProcessor {
     const summary = await this.safeAi(conversationId, "handoff_summary", () => this.ai.handoffSummary(conversation, reason, memory), `RESUMEN NO DISPONIBLE (falló la IA)\nMotivo de transferencia: ${reason}\nRevisa el historial de la conversación.`);
     const toCapture = Boolean(this.captureReview);
     await this.chatwoot.sendMessage(conversationId, `${toCapture ? "MÍA → CAPTURA (caso especializado)" : "MÍA → ATENCIÓN A CLIENTES"}\nMotivo: ${reason}\n\n${summary}`, true);
-    await this.chatwoot.sendMessage(conversationId, customerText || "Para revisar correctamente esa parte de tu caso necesito apoyo de nuestro equipo de Atención a Clientes. Voy a canalizar tu conversación y les dejaré el contexto de lo que ya revisamos para que no tengas que repetir la información.");
+    await this.chatwoot.sendMessage(conversationId, customerText || "Para revisar correctamente esa parte de tu caso necesito apoyo de nuestro equipo. Voy a canalizar tu conversación y les dejaré el contexto de lo que ya revisamos para que no tengas que repetir la información.");
     if (toCapture) {
       const routed = await this.captureReview.route({ conversationId, reason, customer: { nombre: memory?.nombre || null }, title: "Caso especializado que Mia pasó a Captura" });
       await this.record(conversationId, "specialized_advice_handoff", { reason, kind: specialized?.kind || "specialized_advice", area: "captura", agent: routed?.agent?.name || null, assigned: Boolean(routed?.assigned) });

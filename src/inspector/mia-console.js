@@ -125,7 +125,7 @@ export const EVENT_LABELS = {
 
 // Eventos que explican por qué Mia no contestó; van en el .txt junto a los mensajes.
 // "Pasó a una persona" con la rotación de atención humana es Atención a Clientes (6-nov).
-const eventLabel = e => e.type === "handoff" && e.details?.rotation === "atencion_humana" ? "Pasó a Atención a Clientes (atención humana)" : e.type === "specialized_advice_handoff" ? (e.details?.area === "captura" ? "Pasó a Captura (caso especializado)" : "Pasó a Atención a Clientes") : EVENT_LABELS[e.type];
+const eventLabel = e => e.type === "handoff" && e.details?.rotation === "atencion_humana" ? "Pasó a Atención a Clientes (atención humana)" : e.type === "handoff" && e.details?.rotation === "captura" ? "Pasó a Captura (pidió una persona)" : e.type === "specialized_advice_handoff" ? (e.details?.area === "captura" ? "Pasó a Captura (caso especializado)" : "Pasó a Atención a Clientes") : EVENT_LABELS[e.type];
 
 // 9-nov: lo que escribió el modelo avanzado se marca (y por qué se usó).
 const replyLabel = d => `${sourceLabel(d?.decision_source)}${d?.model_tier === "strong" ? ` · modelo avanzado${d?.hard_turn ? ` (${d.hard_turn})` : ""}` : ""}`;
