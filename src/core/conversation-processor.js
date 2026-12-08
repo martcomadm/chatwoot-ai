@@ -12,7 +12,7 @@ import { negatesCommitment } from "../sales/commitment-negation.js";
 import { affirmsWithDocuments, confirmsStart } from "../sales/start-confirmation.js";
 import { aiIntentDeferral, deferralDecision, detectDeferral, detectClosing, isClosingReply, isCourtesy } from "../sales/customer-deferral.js";
 import { SelfSenders } from "./self-senders.js";
-import { plausibleName } from "../semantic/name-validator.js";
+import { plausibleName, givenName, addressName } from "../semantic/name-validator.js";
 import { isAutoReply, isChainSpam } from "../semantic/auto-reply.js";
 import { adOpeningDecision } from "../sales/ad-openings.js";
 import { asksNoContact, reactivationReplyDecision, resumeDate } from "../sales/reactivation.js";
@@ -280,7 +280,7 @@ export class ConversationProcessor {
     try { this.workflow?.debtCustomerContacted?.(sale.sale_id, { conversation_id: conversationId, proof, proof_name: proofName }); } catch (error) { console.error("NEXT baja por falta de pago:", error?.message || error); }
     const amount = formatAmount(debt.amount ?? null);
     const plan = debt.plan === "plan_2" ? "Plan 2" : debt.plan === "plan_1" ? "Plan 1" : "plan";
-    const first = String(sale.customer?.nombre || memory.primer_nombre || "").trim().split(/\s+/)[0];
+    const first = sale.customer?.nombre ? givenName(sale.customer.nombre) : addressName(memory);
     const name = first && plausibleName(first) ? `, ${first.charAt(0).toUpperCase()}${first.slice(1).toLowerCase()}` : "";
     const months = Number(debt.months || 1);
     const pending = months > 1 ? `de ${months} mensualidades del ${plan} (${amount} en total)` : `de tu mensualidad del ${plan} (${amount})`;
@@ -1177,9 +1177,12 @@ export class ConversationProcessor {
     // ("¿cuántas semanas tengo?" → "¿hace cuánto dejaste de cotizar?"). Cuenta como repetida si ya salió en los
     // últimos mensajes de Mia, no solo en el último.
     const replyTrim = decision.reply.trim();
+    // 8-dic (#12946): la respuesta fija de pensión salió dos veces porque la segunda terminaba con otra pregunta de
+    // cierre (se cambia más abajo): se compara también el inicio de la respuesta, no solo el texto completo.
+    const stem = value => String(value || "").trim().slice(0, 160);
     const sentRecently = String(decisionSource || "").startsWith("direct:") && replyTrim.length > 40 && messagesOf(conversation)
       .filter(m => (m?.message_type === 1 || m?.message_type === "outgoing") && m?.private !== true && String(m?.content || "").trim())
-      .slice(-8).some(m => String(m.content).trim().endsWith(replyTrim));
+      .slice(-8).some(m => String(m.content).trim().endsWith(replyTrim) || (replyTrim.length >= 160 && String(m.content).trim().includes(stem(replyTrim))));
     if (decisionSource === "direct:weeks_review" && (sentRecently || replyTrim === String(memory.ultima_respuesta_agente || "").trim())) {
       // Ya se le preguntó hace cuánto dejó de cotizar y vuelve a pedir sus semanas: se le dice cómo consultarlas.
       decision.reply = directAnswerText({ answerKey: "check_weeks" });

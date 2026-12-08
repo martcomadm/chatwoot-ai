@@ -1,4 +1,4 @@
-import { plausibleName } from "../semantic/name-validator.js";
+import { plausibleName, addressName } from "../semantic/name-validator.js";
 function norm(value) {
   return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 }
@@ -26,7 +26,10 @@ export function deriveCommercialNeed(text, previous = {}) {
   const hasMedical = /\b(?:ya\s+)?(?:tengo|cuento con)\s+(?:el\s+|mi\s+)?(?:servicio medico|seguro medico|servicing medico)\b|\b(?:servicio medico|seguro medico)\s+(?:no|ya no)\s+(?:ocupo|necesito|requiero)\b|\bno\s+(?:ocupo|necesito|requiero)\s+(?:el\s+)?(?:servicio medico|seguro medico)\b/.test(value);
   if (MEDICAL.test(value.replace(/\b(?:ya\s+)?(?:tengo|cuento con)\s+(?:el\s+|mi\s+)?(?:servicio medico|seguro medico)\b|\b(?:servicio medico|seguro medico)\s+(?:no|ya no)\s+(?:ocupo|necesito|requiero)\b|\bno\s+(?:ocupo|necesito|requiero)\s+(?:el\s+)?(?:servicio medico|seguro medico)\b/g, " "))) next.service_medical = true;
   else if (hasMedical && !previous.service_medical) next.service_medical = false;
-  if (WEEKS.test(value)) next.weeks = true;
+  // 8-dic (#12911): "No, ya no voy a cotizar… quiero ver qué me toca de mi afore" no busca seguir cotizando.
+  const stopsWeeks = /\b(?:ya no|no)\s+(?:voy a|quiero|pienso|me interesa|necesito)\s+(?:seguir\s+)?cotizar\b/.test(value);
+  if (stopsWeeks) next.weeks = false;
+  else if (WEEKS.test(value)) next.weeks = true;
   // 3-dic (#12732): "La verdad todo", "Todo lo anterior", "Las tres" a la pregunta de qué busca: las tres cosas (Plan 2).
   const all = /^(?:(?:pues|la verdad|si|me interesa|quiero|de todo un poco|un poco de)\s+)*(?:todo|todo lo anterior|todas|las tres|los tres|de todo)(?:\s+(?:lo anterior|por favor|gracias))*$/.test(value.replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim());
   if (all) { next.service_medical = true; next.weeks = true; next.afore_infonavit = true; }
@@ -36,9 +39,12 @@ export function deriveCommercialNeed(text, previous = {}) {
   // "Ya no tengo, me dieron el dinero y el aforé" (caso real 21-oct): ya retiró su AFORE.
   const mentionsOwn = /\b(?:ya\s+)?(?:tengo|cuento con)\s+(?:mi\s+|una\s+|mis\s+)?(?:afore|infonavit|credito)\b/.test(value)
     || /\b(?:me dieron|me entregaron|retire|saque|cobre|ya cobre)\b.{0,30}\b(?:afore|dinero)\b/.test(value);
+  // 8-dic (#12900, #12911): "quiero retirar lo máximo posible de mi Afore", "quiero ver qué me toca de mi afore":
+  // quiere sacar su dinero de la AFORE, no aportar; no es interés en el Plan 2.
+  const aforeWithdrawal = /\b(?:retirar|retiro|sacar|cobrar|me toca|me corresponde|lo maximo)\b.{0,40}\bafore\b/.test(value) && !/\b(?:aportar|aportaciones?|puntos|sumar)\b/.test(value);
   if (rejectsAforeInfonavit) next.afore_infonavit = false;
   // "¿Cuánto tengo en mi AFORE?" (24-nov, #12224) pregunta su saldo; no dice que quiera aportar.
-  else if (AFORE_INFONAVIT.test(value.replace(/\b(?:ya\s+)?(?:tengo|cuento con)\s+(?:mi\s+|una\s+|mis\s+)?(?:afore|infonavit|credito)\b/g, " ").replace(/\b(?:cuanto|cto|cuanto dinero|que saldo)\s+(?:tengo|hay|traigo)\s+(?:en|de)\s+(?:mi\s+|la\s+)?afore\b|\bsaldo (?:de|en) (?:mi |la )?afore\b|\bconsultar (?:mi |la )?afore\b/g, " ")) && !(mentionsOwn && !/\b(?:aportar|aportaciones|sumar|puntos|quiero|me interesa)\b/.test(value))) next.afore_infonavit = true;
+  else if (!aforeWithdrawal && AFORE_INFONAVIT.test(value.replace(/\b(?:ya\s+)?(?:tengo|cuento con)\s+(?:mi\s+|una\s+|mis\s+)?(?:afore|infonavit|credito)\b/g, " ").replace(/\b(?:cuanto|cto|cuanto dinero|que saldo)\s+(?:tengo|hay|traigo)\s+(?:en|de)\s+(?:mi\s+|la\s+)?afore\b|\bsaldo (?:de|en) (?:mi |la )?afore\b|\bconsultar (?:mi |la )?afore\b/g, " ")) && !(mentionsOwn && !/\b(?:aportar|aportaciones|sumar|puntos|quiero|me interesa)\b/.test(value))) next.afore_infonavit = true;
   // "¿Cómo puedo hacer esas aportaciones?" = AFORE (caso Laura, 17-oct); "sin aportaciones" no.
   // "Aportar si es posible" a "¿…o también aportar a AFORE e INFONAVIT?" (caso real 21-oct).
   else if (/\b(?:aportaciones?|aportar|aporte)\b/.test(value) && !/\b(?:sin|ninguna|no tengo|no hay|no quiero|no puedo)\s+(?:\w+\s+)?(?:aportaciones?|aportar)\b/.test(value)) next.afore_infonavit = true;
@@ -87,7 +93,7 @@ export function needGuardDecision(memory = {}, combinedText = "") {
   // "Quisiera información del plan 2": pide un plan o información concreta; se le responde, no se le pregunta qué busca.
   if (/\bplan\s*(?:1|2|uno|dos)\b|\b(?:informacion|info|precio|costo|cuanto)\b/.test(norm(combinedText))) return null;
 
-  const candidateName = memory?.primer_nombre || String(memory?.nombre || "").trim().split(/\s+/)[0] || null;
+  const candidateName = addressName(memory) || null;
   const firstName = candidateName && plausibleName(candidateName) ? candidateName : null;
   return {
     reply: `${firstName ? `${firstName}, para` : "Para"} orientarte mejor, ¿qué es lo más importante para ti con la afiliación: tener servicio médico, seguir cotizando semanas o también aportar a AFORE e INFONAVIT?`,

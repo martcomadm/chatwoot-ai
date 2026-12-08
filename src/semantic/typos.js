@@ -33,6 +33,10 @@ const FIXES = [
   // 7-dic (#12875): "estoy solitando mi pensión… asta que me llegue".
   [/\bsoli(?:t|ct)ando\b/gi, "solicitando"],
   [/\bNNS\b/g, "NSS"],
+  // 8-dic (#12908, #12952): "Estoy citizando actualmente", "quiero saver cuantas semanas", "cotisadas".
+  [/\bci?tizando\b/gi, "cotizando"],
+  [/\bsaver\b/gi, "saber"],
+  [/\bcoti[sz]ad(a|o)s\b/gi, "cotizad$1s"],
   // 4-dic (#12737, #12754): ".cuado.niegatiba.la.pesion… que asemo para pesionar", "para pensinarme".
   [/\bpesi[oó][nm]\b/gi, "pensión"],
   [/\b(?:pesionar|pensinar|pencionar|pesinar)(me|se|nos)?\b/gi, "pensionar$1"],

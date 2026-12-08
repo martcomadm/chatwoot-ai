@@ -50,12 +50,18 @@ export function personAnsweredLast(conversation, batchIds = [], { miaAgentId, se
   const before = msgs.filter(m => isOutgoing(m) && !notice(m) && Number(m.created_at || 0) <= startAt);
   const last = before.at(-1);
   if (!last) return null;
-  const human = !selfSenders?.isOwn?.(last)
-    && String(last?.sender_type || last?.sender?.type || "").toLowerCase() === "user"
-    && (selfSenders?.tracking || Number(last?.sender_id || last?.sender?.id || 0) !== Number(miaAgentId));
-  if (!human) return null;
+  const isHuman = m => !selfSenders?.isOwn?.(m)
+    && String(m?.sender_type || m?.sender?.type || "").toLowerCase() === "user"
+    && (selfSenders?.tracking || Number(m?.sender_id || m?.sender?.id || 0) !== Number(miaAgentId));
+  if (!isHuman(last)) return null;
+  // 8-dic (#12348): el equipo llevaba el chat (vigencia, fecha de pago, "¿tuvo algún inconveniente para pagar?") y la
+  // clienta contestó dos días después "salí de la ciudad, cancelo todo": Mia le contestó "para iniciar no pagas nada".
+  // Si los últimos mensajes fueron todos del equipo, el chat sigue siendo suyo hasta 7 días.
+  let trailing = 0;
+  for (let i = before.length - 1; i >= 0 && isHuman(before[i]); i--) trailing++;
+  const window = trailing >= 3 ? Math.max(windowMs, 7 * 24 * 3600 * 1000) : windowMs;
   const at = Number(last.created_at || 0) * 1000;
-  if (!at || startAt * 1000 - at > windowMs) return null;
+  if (!at || startAt * 1000 - at > window) return null;
   const since = Date.parse(sinceIso || "");
   if (Number.isFinite(since) && at <= since) return null;
   return { by: last?.sender?.name || null, at: new Date(at).toISOString() };

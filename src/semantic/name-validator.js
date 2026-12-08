@@ -88,3 +88,26 @@ function isSingleName(value) {
   if (NEVER_FIRST.has(text.toLowerCase()) || NEVER_ANY.test(text) || STOP_WORD_ONLY.has(text.toLowerCase())) return false;
   return /^[A-ZÁÉÍÓÚÑ]/.test(text);
 }
+
+// 8-dic (#12348): el nombre del expediente viene como en la CURP/INE, en mayúsculas y con los apellidos primero
+// ("CUEVAS VEGA SANDRA LUZ"); Mia le dijo "Claro, Cuevas". En ese formato el nombre de pila va después de los dos
+// apellidos (que pueden llevar partículas: "DE LA CRUZ", "DEL RIO"). En cualquier otro formato es la primera palabra.
+const SURNAME_PARTICLES = new Set(["DE", "DEL", "LA", "LAS", "LOS", "Y", "MC", "VAN", "VON", "SAN"]);
+export function givenName(fullName = "") {
+  const text = String(fullName || "").trim().replace(/\s+/g, " ");
+  if (!text) return "";
+  const words = text.split(" ");
+  const official = words.length >= 3 && text === text.toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(text);
+  if (!official) return words[0];
+  let i = 0;
+  for (let surname = 0; surname < 2 && i < words.length; surname++) {
+    while (i < words.length - 1 && SURNAME_PARTICLES.has(words[i])) i++;
+    i++;
+  }
+  return words[i] || "";
+}
+// Nombre para dirigirse al cliente: con el nombre completo guardado se toma su nombre de pila; si no, el primer nombre.
+export function addressName(memory = {}) {
+  const fromFull = memory?.nombre ? givenName(memory.nombre) : "";
+  return fromFull || String(memory?.primer_nombre || "").trim().split(/\s+/)[0] || "";
+}

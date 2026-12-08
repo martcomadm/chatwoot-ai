@@ -33,7 +33,11 @@ export function parseCaseData(text = "", { now = new Date(), askedStartYear = fa
   let startYear = null;
   // "empecé a cotizar en 1985", "me dieron de alta en el 90", "empecé a cotizar en el como 85", "comencé el 1 de septiembre del 88".
   const startMatch = v.match(new RegExp(`${START}[^.]{0,45}?\\b(?:en|el|del|de|desde|como|por|año|ano|al)\\s+(?:el\\s+|como\\s+|en\\s+el\\s+|ano\\s+|año\\s+)?(?:\\d{1,2}\\s+de\\s+[a-z]+\\s+(?:de|del)\\s+)?(${YEAR})\\b(?!\\s*(?:anos|años|semanas|meses|dias))`));
-  if (startMatch) startYear = fullYear(startMatch[1].replace("'", ""), nowYear);
+  // 8-dic (#11350): "Empecé 1994 trabajé como 5 años y tengo como 25 sin cotizar" se leyó como 2025 ("como 25"):
+  // un año de 4 cifras pegado al verbo manda, y "25 sin cotizar" no es un año.
+  const startBare = v.match(new RegExp(`${START}\\s+(?:a\\s+(?:cotizar|trabajar)\\s+)?(19[4-9]\\d|20[0-2]\\d)\\b`));
+  if (startBare) startYear = Number(startBare[1]);
+  else if (startMatch && !new RegExp(`\\b${startMatch[1].replace("'", "")}\\s+sin\\b`).test(v)) startYear = fullYear(startMatch[1].replace("'", ""), nowYear);
   // "empecé a cotizar hace 36 años", "desde hace 36 años".
   const startAgo = v.match(new RegExp(`${START}[^.]{0,30}?\\b(?:desde\\s+)?hace\\s+(?:como\\s+|unos\\s+|mas de\\s+)?(\\d{1,2})\\s+anos`));
   if (!startYear && startAgo) startYear = nowYear - Number(startAgo[1]);

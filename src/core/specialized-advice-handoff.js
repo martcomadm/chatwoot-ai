@@ -19,8 +19,9 @@ export function specializedAdviceHandoff(text="", memory={}){
   // "Inconsistencia" solo cuenta si habla de sus datos o semanas, no de que le cambiaban de patrón (caso real 26-oct).
   const imssDiscrepancy=/\b(?:no coincide|desconozco (?:esas |las |unas |ese |el )?(?:semanas|periodo|patron|empresa|alta|movimiento)|duplicad|homonim|correccion de datos|regularizar|error en (?:mi )?(?:nss|curp|semanas|vigencia))\w*\b/.test(v)
     || /\binconsisten\w*\b.{0,40}\b(?:nss|curp|semanas|datos|nombre|historial|registro)\b|\b(?:nss|curp|semanas|datos|nombre|historial|registro)\b.{0,40}\binconsisten\w*\b/.test(v);
-  const verificationNeeded=/\b(?:puedes (?:consultar|revisar|verificar)|revisa (?:mi|mis)|consulta (?:mi|mis)|verifica (?:mi|mis))\b/.test(v)
-    && /\b(?:nss|curp|vigencia|semanas|historial|pension|imss)\b/.test(v);
+  // 8-dic (#12900): "Si te paso el número del seguro social y una copia de mi INE, ¿puedes investigar eso?".
+  const verificationNeeded=/\b(?:puedes (?:consultar|revisar|verificar|investigar|checar|buscar)|pueden (?:investigar|checar|buscar)|revisa (?:mi|mis)|consulta (?:mi|mis)|verifica (?:mi|mis))\b/.test(v)
+    && /\b(?:nss|curp|vigencia|semanas|historial|pension|imss|seguro social)\b/.test(v);
 
   // Pensión por invalidez y unificación de números de seguridad social: los revisa una persona
   // (casos reales 24 y 25-oct: recibieron tres veces la respuesta de cirugías o solo los precios).
@@ -30,6 +31,11 @@ export function specializedAdviceHandoff(text="", memory={}){
   // "Ocupo asesoría: ¿me conviene Modalidad 40, Modalidad 10 o pensionarme ya?" (caso real 26-oct).
   const pensionStrategy=/\b(?:me conviene|conviene mas|que me conviene|cual me conviene)\b/.test(v) && /\b(?:modalidad|pension\w*|ley 73|ley 97)\b/.test(v) && /\b(?:modalidad\s*(?:10|40)|m40|pensionarme|pension)\b/.test(v) && /\b(?:asesori\w*|semanas|ley 73)\b/.test(v);
   const unifyNss=/\bunific\w*\b.{0,40}\b(?:semanas|nss|numeros?|cuentas?)\b|\b(?:numero|nss)\b.{0,30}\b(?:viejo|anterior|perdido|antiguo)\b.{0,60}\b(?:encontrar|localizar|recuperar|unific\w*|juntar)\b|\b(?:dos|2) (?:numeros de seguro|nss)\b|\b(?:tengo|me salen|aparecen) (?:dos|2) (?:numeros? (?:de|del) seguro\w*|seguros? social\w*|nss|numeros? de afiliacion)\b|\bno (?:me )?(?:sale|aparece) mi (?:curp|nss)\b.{0,30}\b(?:seguro|imss)\b/.test(v);
+  // 8-dic (#12943): "como no puedo comprobar cotización antes de 1997 no me la aceptaron (la jubilación)": pensión
+  // negada; la revisa una persona, no se responde con la explicación general ni con un plan.
+  const pensionDenied=/\b(?:pension\w*|jubilacion|jubilarme|pensionarme)\b/.test(v)
+    && /\b(?:no me la (?:aceptaron|dieron|autorizaron|otorgaron|quisieron dar)|me la (?:negaron|rechazaron)|me (?:negaron|rechazaron) (?:la|mi) (?:pension|jubilacion)|negativa de (?:pension|jubilacion)|me dieron (?:la |una )?negativa)\b/.test(v);
+  if(pensionDenied) return {reason:"Al cliente le negaron la pensión: requiere revisión de su caso.",kind:"specialized_pension"};
   if(disabilityPension) return {reason:"El cliente pregunta por una pensión por invalidez: requiere revisión de su caso.",kind:"specialized_disability_pension"};
   if(pensionStrategy) return {reason:"El cliente pide asesoría sobre su estrategia de pensión (modalidades o cuándo pensionarse).",kind:"specialized_pension"};
   if(unifyNss) return {reason:"El cliente necesita localizar o unificar números de seguridad social.",kind:"specialized_nss_unification"};

@@ -47,7 +47,8 @@ export function acceptsAdvisorOffer(text, lastReply = "") {
   // "¿…o prefieres que un asesor revise tu caso primero?" → "Sí, revisarlo por favor" (caso real 27-oct).
   if (/prefieres que un asesor revise tu caso/.test(norm(lastReply)) && /\b(?:asesor|r?revis\w*|que lo revise|que lo vea|revision)\b/.test(norm(text)) && !/\b(?:iniciemos|iniciar|no)\b/.test(norm(text))) return true;
   // "Puedo comunicarte con un asesor para que revise tu caso" → "Si me interesa la asesoría" (12-nov, #11645).
-  if (!/(?:quieres que te comunique|puedo comunicarte|te puedo comunicar|te comunico|deseas que te comunique|te gustaria que te comunique) con un asesor/.test(norm(lastReply))) return false;
+  // 8-dic (#12302): "…lo mejor es que lo vea un asesor. ¿Quieres que te comunique con uno?" → "Ok".
+  if (!/(?:quieres que te comunique|puedo comunicarte|te puedo comunicar|te comunico|deseas que te comunique|te gustaria que te comunique) con (?:un asesor|uno|una asesora|una persona)\b/.test(norm(lastReply))) return false;
   const value = norm(text).replace(/[^a-z0-9n ]+/g, " ").replace(/\s+/g, " ").trim();
   // "Ok, voy a buscar la hoja rosa y te envío foto" (caso real 21-oct) no es aceptar al asesor.
   const short = value.split(" ").length <= 5 || /\b(?:asesor|asesora|persona|comuni\w*|pasame|pasenme)\b/.test(value);

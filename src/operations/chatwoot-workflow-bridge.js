@@ -1,3 +1,4 @@
+import { givenName } from "../semantic/name-validator.js";
 import { clarifyNss } from "../core/nss-wording.js";
 import { onboardingStateFromSale, operationsMemoryFromSale } from "./onboarding-service.js";
 import { memoryAfterCancellation, SALE_STOP_LABELS } from "./cancelled-sale.js";
@@ -206,7 +207,7 @@ export class ChatwootWorkflowBridge{
     await this.memories.merge(conversationId, { sale_id: sale.sale_id, operations: operationsMemoryFromSale(sale) });
     // Se corrigió el nombre: Mia usa el correcto.
     if (event.type === "customer.name_corrected" && sale.customer?.nombre) {
-      await this.memories.merge(conversationId, { nombre: sale.customer.nombre, primer_nombre: sale.customer.nombre.split(/\s+/)[0] });
+      await this.memories.merge(conversationId, { nombre: sale.customer.nombre, primer_nombre: givenName(sale.customer.nombre) });
     }
     // Supervisión cambió el plan: Mia habla desde ahora del plan nuevo (monto de pago, seguimientos).
     if (event.type === "supervision.plan_changed" && sale.sale?.plan) {

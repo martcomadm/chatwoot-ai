@@ -1,6 +1,6 @@
 import { confirmsStart } from "./start-confirmation.js";
 import { SCHEDULE_OFFER_MARK } from "./scheduled-start.js";
-import { plausibleName } from "../semantic/name-validator.js";
+import { plausibleName, addressName } from "../semantic/name-validator.js";
 // Cuando el cliente pospone ("ahorita no tengo dinero", "yo le aviso") o cierra la
 // plática ("no, todo bien, gracias"), Mia debe despedirse con amabilidad y dejar de
 // insistir: no volver a ofrecer el plan, no pedir más datos y no programar seguimientos.
@@ -175,7 +175,7 @@ const CLOSING_MARK = "escríbeme por aquí";
 function alreadyClosedText(last = "") { return String(last || "").includes(CLOSING_MARK); }
 
 function firstName(memory = {}) {
-  const raw = String(memory.primer_nombre || memory.nombre || "").trim().split(/\s+/)[0] || "";
+  const raw = addressName(memory);
   // Nombres mal capturados antes de la corrección ("Claro", "Deje", "Si") no se usan.
   if (!raw || raw.length < 2 || !plausibleName(raw)) return "";
   return `, ${raw.charAt(0).toUpperCase()}${raw.slice(1).toLowerCase()}`;

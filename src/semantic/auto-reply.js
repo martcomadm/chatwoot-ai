@@ -23,6 +23,9 @@ export function isChainSpam(text) {
   if (!links.length || links.every(l => /(?:facebook|fb\.watch|instagram|tiktok|youtu|whatsapp|wa\.me|martcom)/i.test(l))) return false;
   const v = norm(raw);
   if (/\b(imss|afiliar\w*|plan\s*[12]|semanas|martcom|mia)\b/.test(v)) return false;
+  // 8-dic (#12940): "🤏😫 Me falta literalmente UN toque https://temu.com/s/…": invitaciones de juegos/compras de
+  // tiendas en línea que se reenvían a todos los contactos. Mia no les contesta.
+  if (links.some(l => /(?:^|[/.])(?:temu|shein|aliexpress)\.[a-z]/i.test(l)) && v.replace(/https?:\/\/\S+/g, " ").split(/\s+/).filter(Boolean).length <= 25) return true;
   const signals = [
     /\b(?:haz|haga|da|de) clic\b|\bclic (?:en|aqui)\b|\bentra (?:aqui|al enlace)\b/,
     /\b(?:regalo|bono|premio|apoyo economico|ganaste|ganador|reclama\w*|cobra\w* tu)\b/,
