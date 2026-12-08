@@ -50,7 +50,7 @@ import { MiaConsole } from "./inspector/mia-console.js";
 import { outOfScheduleMessage, parseSchedule } from "./core/business-hours.js";
 import path from "node:path";
 import { WhatsAppTemplates } from "./chatwoot/whatsapp-templates.js";
-import { notifyBillingAssignee, checkUpcomingPayments } from "./operations/client-billing-service.js";
+import { notifyBillingAssignee, checkUpcomingPayments, captureAgentFor } from "./operations/client-billing-service.js";
 
 // Última barrera: una promesa rechazada sin manejar se registra en vez de tumbar el
 // servicio (Node termina el proceso por defecto y se perderían los mensajes en espera).
@@ -163,11 +163,8 @@ try {
   customerService.start();
   // 7-dic: al validar el pago, en Chatwoot la conversación se asigna a quien inició la captura (o a su responsable de
   // Clientes si ya se cambió).
-  workflowBridge.resolveCaptureAgent = sale => {
-    const username = sale?.billing?.assignee?.username || sale?.capture?.assigned_to;
-    const user = username ? opsUsers.get(username) : null;
-    return user?.active ? Number(user.chatwoot_agent_id || 0) : 0;
-  };
+  // 8-dic: solo si sigue en Captura/Clientes; si no, la siguiente persona de Captura (ya no el equipo de Atención).
+  workflowBridge.resolveCaptureAgent = sale => captureAgentFor(sale, opsUsers, () => processor.captureReview?.next()?.chatwoot_agent_id || 0);
   // 7-dic: a Atención a Clientes solo entran los casos que una persona manda con el botón. Los clientes completados
   // (pago validado) los sigue Captura en la pestaña Clientes.
   // Revisión de semanas: con los capturistas (2-nov).

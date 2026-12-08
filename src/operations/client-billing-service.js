@@ -102,3 +102,12 @@ export async function sendClientToService({ workflow, saleStore, customerService
   const updated = saleStore.runAs({ username: user.username || null, name: by }, () => workflow.recordBillingService(saleId, { reason: text, case_id: c.case_id, by }));
   return { case_id: c.case_id, sale: updated };
 }
+
+// 8-dic: a quién se asigna en Chatwoot un cliente completado: su responsable de Clientes o quien lo capturó, solo si
+// sigue activo en Captura o Clientes (alguien que pasó a Validación ya no); si no, la siguiente persona de Captura.
+export function captureAgentFor(sale, users, nextCaptureAgent = () => 0) {
+  const username = sale?.billing?.assignee?.username || sale?.capture?.assigned_to;
+  const user = username ? users?.get?.(username) : null;
+  const inArea = user?.active && (user.areas || []).some(a => a === "captura" || a === "clientes");
+  return inArea && Number(user.chatwoot_agent_id) ? Number(user.chatwoot_agent_id) : Number(nextCaptureAgent() || 0);
+}

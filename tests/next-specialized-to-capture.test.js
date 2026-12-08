@@ -49,17 +49,50 @@ test("un caso especializado de Mia se asigna por turnos a Captura con el mismo m
   assert.deepEqual(assigned.at(-1), [502, 62]);
 });
 
-test("quien pide hablar con una persona también pasa por turnos a Captura; la llamada sigue con asesores", async () => {
+test("quien pide hablar con una persona también pasa por turnos a Captura", async () => {
   const { p, sent, notes, assigned, notices } = setup();
-  const advisors = [];
   p.humanHandoffRouter = { async route() { throw new Error("no debe usarse la rotación de atención humana"); } };
-  p.handoffRouter = { async route({ conversationId }) { advisors.push(conversationId); return { status: "completed" }; } };
   await p.transfer(601, { messages: [] }, "Consulta relacionada con ISSSTE; requiere revisión humana.", { nombre: "Rosa Ficticia" });
   assert.match(sent[0], /le pido a un asesor de nuestro equipo/);
   assert.match(notes[0], /^MÍA → CAPTURA \(pidió hablar con una persona\)\nMotivo: Consulta relacionada con ISSSTE/);
   assert.deepEqual(assigned, [[601, 61]]);
   assert.match(notices[0].title, /pidió hablar con una persona/);
-  await p.transfer(602, { messages: [] }, "Pide que le llamen", {}, { call: true });
-  assert.deepEqual(advisors, [602]);
-  assert.equal(assigned.length, 1);
+});
+
+// 8-dic tarde (#12918): el cliente aceptó la llamada de seguimiento y se asignó a un asesor de la lista fija de
+// asesores que ya no es de Atención (ahora es de Validación). Las llamadas también van a Captura, solo con personas
+// activas del área.
+test("la llamada pedida también va a Captura, nunca a la lista fija de asesores", async () => {
+  const { p, sent, notes, assigned, notices } = setup();
+  p.handoffRouter = { async route() { throw new Error("no debe usarse la lista fija de asesores"); } };
+  p.humanHandoffRouter = { async route() { throw new Error("no debe usarse la rotación de atención humana"); } };
+  await p.transfer(602, { messages: [] }, "Cliente aceptó llamada de asesor mañana a las 10 a. m.", { nombre: "Tere Ficticia" }, { call: true, customerText: "¡Perfecto! Le dejo tu horario a un asesor para que te marque a este número." });
+  assert.match(sent[0], /Le dejo tu horario a un asesor/);
+  assert.match(notes[0], /^MÍA → CAPTURA \(pidió llamada\)\nMotivo: Cliente aceptó llamada/);
+  assert.deepEqual(assigned, [[602, 61]]);
+  assert.match(notices[0].title, /llamada/);
+});
+
+test("si ya lo atendía alguien de Captura se le regresa a esa persona; si ya no es de Captura, va por turno", async () => {
+  const { p, assigned } = setup();
+  p.handoffRouter = { async route() { throw new Error("no"); } };
+  await p.transfer(603, { messages: [] }, "Pide llamada", { advisor_affinity: { agent_id: 62, agent_name: "Beto" } }, { call: true });
+  assert.deepEqual(assigned.at(-1), [603, 62]);
+  // Agente 70 ya no está en Captura (p. ej. pasó a Validación) → turno normal.
+  await p.transfer(604, { messages: [] }, "Pide llamada", { advisor_affinity: { agent_id: 70, agent_name: "Alguien de Validación" } }, { call: true });
+  assert.ok([61, 62].includes(assigned.at(-1)[1]));
+});
+
+test("cliente completado: se asigna a quien lo capturó solo si sigue en Captura o Clientes; si no, al turno de Captura", async () => {
+  const { captureAgentFor } = await import("../src/operations/client-billing-service.js");
+  const users = new Map([
+    ["ana.captura", { username: "ana.captura", active: true, areas: ["captura"], chatwoot_agent_id: 61 }],
+    ["ex.captura", { username: "ex.captura", active: true, areas: ["validacion"], chatwoot_agent_id: 70 }],
+  ]);
+  const store = { get: u => users.get(u) };
+  const turn = () => 62;
+  assert.equal(captureAgentFor({ capture: { assigned_to: "ana.captura" } }, store, turn), 61);
+  assert.equal(captureAgentFor({ capture: { assigned_to: "ex.captura" } }, store, turn), 62);
+  assert.equal(captureAgentFor({ capture: {} }, store, turn), 62);
+  assert.equal(captureAgentFor({ capture: {} }, store, () => 0), 0);
 });

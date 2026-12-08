@@ -30,8 +30,10 @@ export class CaptureReviewRouter {
     return agent;
   }
 
-  async route({ conversationId, reason = "", customer = {}, title = null }) {
-    const agent = this.next();
+  // preferAgentId: quien ya atendía al cliente (afinidad); solo si sigue activo en Captura.
+  async route({ conversationId, reason = "", customer = {}, title = null, preferAgentId = null }) {
+    const preferred = preferAgentId ? this.agents().find(a => Number(a.chatwoot_agent_id) === Number(preferAgentId)) : null;
+    const agent = preferred || this.next();
     const everyone = (this.users?.list?.() || []).filter(u => u.active && (u.areas || []).includes(this.area)).map(u => u.username);
     let assigned = false;
     if (agent && this.chatwoot?.assignConversation) {

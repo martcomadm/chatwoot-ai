@@ -224,12 +224,13 @@ export class ConversationProcessor {
   async transfer(conversationId, conversation, reason, memory, { customerText = null, call = false } = {}) {
     await this.labels.mergeSafe(conversationId, [this.config.ai.validationLabel], [], conversation);
     const summary = await this.safeAi(conversationId, "handoff_summary", () => this.ai.handoffSummary(conversation, reason, memory), `RESUMEN NO DISPONIBLE (falló la IA)\nMotivo de transferencia: ${reason}\nRevisa el historial de la conversación.`);
-    // 8-dic: quien pide hablar con una persona (no una llamada) también pasa por turnos a Captura.
-    const toCapture = !call && Boolean(this.captureReview);
-    await this.chatwoot.sendMessage(conversationId, toCapture ? `MÍA → CAPTURA (pidió hablar con una persona)\nMotivo: ${reason}\n\n${summary}` : summary, true);
+    // 8-dic: quien pide hablar con una persona o una llamada pasa por turnos a Captura (personas activas del área en
+    // Operations), ya no a las listas fijas de asesores/atención humana (#12918 cayó con alguien que ya es de Validación).
+    const toCapture = Boolean(this.captureReview);
+    await this.chatwoot.sendMessage(conversationId, toCapture ? `MÍA → CAPTURA (${call ? "pidió llamada" : "pidió hablar con una persona"})\nMotivo: ${reason}\n\n${summary}` : summary, true);
     await this.chatwoot.sendMessage(conversationId, customerText || "Claro, le pido a un asesor de nuestro equipo que continúe contigo por aquí. Ya le paso lo que platicamos para que no tengas que repetirlo; en un momento te escribe.");
     if (toCapture) {
-      const routed = await this.captureReview.route({ conversationId, reason, customer: { nombre: memory?.nombre || null }, title: "Cliente pidió hablar con una persona" });
+      const routed = await this.captureReview.route({ conversationId, reason, customer: { nombre: memory?.nombre || null }, title: call ? "Cliente pidió una llamada" : "Cliente pidió hablar con una persona", preferAgentId: memory?.advisor_affinity?.agent_id || null });
       await this.record(conversationId, "handoff", { reason, routed: { agent: routed?.agent || null, assigned: Boolean(routed?.assigned) }, rotation: "captura" });
       return routed;
     }
