@@ -30,7 +30,7 @@ export class CaptureReviewRouter {
     return agent;
   }
 
-  async route({ conversationId, reason = "", customer = {} }) {
+  async route({ conversationId, reason = "", customer = {}, title = null }) {
     const agent = this.next();
     const everyone = (this.users?.list?.() || []).filter(u => u.active && (u.areas || []).includes(this.area)).map(u => u.username);
     let assigned = false;
@@ -39,7 +39,7 @@ export class CaptureReviewRouter {
       catch (error) { this.logger.warn?.(`Revisión de semanas: no se pudo asignar ${conversationId}:`, error?.message || error); }
     }
     try {
-      await this.notifier?.notify?.({ kind: "new", to: agent ? [agent.username] : everyone, title: this.title, body: `${customer.nombre || "Cliente"}${reason ? ` · ${String(reason).slice(0, 90)}` : ""} · conversación #${conversationId}`, url: String(this.url).replace("{id}", conversationId) });
+      await this.notifier?.notify?.({ kind: "new", to: agent ? [agent.username] : everyone, title: title || this.title, body: `${customer.nombre || "Cliente"}${reason ? ` · ${String(reason).slice(0, 90)}` : ""} · conversación #${conversationId}`, url: String(this.url).replace("{id}", conversationId) });
     } catch {}
     return { agent: agent ? { username: agent.username, name: agent.name, chatwoot_agent_id: agent.chatwoot_agent_id } : null, assigned };
   }

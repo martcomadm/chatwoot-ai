@@ -254,12 +254,19 @@ export class ConversationProcessor {
     return routed;
   }
 
-  // Handoff especializado: canaliza la conversación al equipo de Atención a Clientes.
+  // Handoff especializado. 8-dic: ya no va a Atención a Clientes (ahí solo llegan los casos que se mandan con el
+  // botón); se asigna por turnos a Captura con el mismo mensaje al cliente y la misma nota interna.
   async transferToCustomerService(conversationId, conversation, reason, memory, specialized = {}, customerText = null) {
     await this.labels.mergeSafe(conversationId, [this.config.ai.validationLabel], [], conversation);
     const summary = await this.safeAi(conversationId, "handoff_summary", () => this.ai.handoffSummary(conversation, reason, memory), `RESUMEN NO DISPONIBLE (falló la IA)\nMotivo de transferencia: ${reason}\nRevisa el historial de la conversación.`);
-    await this.chatwoot.sendMessage(conversationId, `MÍA → ATENCIÓN A CLIENTES\nMotivo: ${reason}\n\n${summary}`, true);
+    const toCapture = Boolean(this.captureReview);
+    await this.chatwoot.sendMessage(conversationId, `${toCapture ? "MÍA → CAPTURA (caso especializado)" : "MÍA → ATENCIÓN A CLIENTES"}\nMotivo: ${reason}\n\n${summary}`, true);
     await this.chatwoot.sendMessage(conversationId, customerText || "Para revisar correctamente esa parte de tu caso necesito apoyo de nuestro equipo de Atención a Clientes. Voy a canalizar tu conversación y les dejaré el contexto de lo que ya revisamos para que no tengas que repetir la información.");
+    if (toCapture) {
+      const routed = await this.captureReview.route({ conversationId, reason, customer: { nombre: memory?.nombre || null }, title: "Caso especializado que Mia pasó a Captura" });
+      await this.record(conversationId, "specialized_advice_handoff", { reason, kind: specialized?.kind || "specialized_advice", area: "captura", agent: routed?.agent?.name || null, assigned: Boolean(routed?.assigned) });
+      return routed;
+    }
     const teamId = Number(this.config.operations.customerServiceTeamId);
     const routed = await this.chatwoot.assignTeam(conversationId, teamId);
     await this.record(conversationId, "specialized_advice_handoff", { reason, kind: specialized?.kind || "specialized_advice", team_id: teamId, routed });
