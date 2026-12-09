@@ -452,6 +452,10 @@ function renderShell() {
       const due = mine.filter(sale => ["overdue", "due_soon"].includes(sale.billing?.status)).length;
       count = due ? `<span class="nav-count alert" title="${due} con pago vencido o por vencer">${due}</span>` : "";
     }
+    if (area.key === "atencion") {
+      const late = (state.cases || []).filter(caseUnattended).length;
+      count = late ? `<span class="nav-count alert" title="${late} sin atender (+10 min)">${late}</span>` : "";
+    }
     const sep = area.key === "supervision" && me.areas.some(item => WORK_AREAS.includes(item.key)) ? `<div class="nav-sep" role="presentation"></div>` : "";
     return `${sep}<button class="nav-item" style="--area:${areaVar(area.key)}" data-go="${area.key}" ${state.view === area.key ? 'aria-current="page"' : ""}><span>${esc(area.label)}</span>${count}</button>`;
   }).join("");
@@ -1670,6 +1674,12 @@ const CASE_STATUS_TEXT = { new: "Nuevo", in_progress: "Atendiendo", following: "
 state.cases = [];
 state.caseFilter = "open";
 state.caseId = null;
+// 9-dic: orden (más recientes / más antiguos) y filtro por persona asignada.
+state.caseSort = "recent";
+state.caseAgent = "all";
+const UNATTENDED_MIN = 10;
+const caseWaitingMin = c => Math.floor((Date.now() - Date.parse(c.assignee?.assigned_at || c.created_at || 0)) / 60000);
+const caseUnattended = c => c.status === "new" && caseWaitingMin(c) >= UNATTENDED_MIN;
 
 async function loadCases() {
   try { state.cases = (await api("/operations/api/cases")).items || []; } catch { state.cases = []; }
@@ -1678,10 +1688,15 @@ async function loadCases() {
 function filteredCases() {
   const me = state.me.user.username;
   const f = state.caseFilter;
-  return state.cases.filter(c => f === "open" ? ["new", "in_progress", "following"].includes(c.status)
+  const agent = state.caseAgent;
+  const items = state.cases.filter(c => f === "open" ? ["new", "in_progress", "following"].includes(c.status)
     : f === "mine" ? c.assignee?.username === me && c.status !== "resolved"
     : f === "unassigned" ? !c.assignee && c.status !== "resolved"
-    : c.status === f);
+    : f === "unattended" ? caseUnattended(c)
+    : c.status === f)
+    .filter(c => agent === "all" ? true : agent === "none" ? !c.assignee : (c.assignee?.username || c.assignee?.name) === agent);
+  const at = c => Date.parse(c.created_at || 0);
+  return items.sort((a, b) => state.caseSort === "oldest" ? at(a) - at(b) : at(b) - at(a));
 }
 
 function sinceLabel(iso) {
@@ -1699,18 +1714,22 @@ async function renderCustomerService(view) {
     open: state.cases.filter(c => c.status !== "resolved").length,
     mine: state.cases.filter(c => c.assignee?.username === me && c.status !== "resolved").length,
     unassigned: state.cases.filter(c => !c.assignee && c.status !== "resolved").length,
+    unattended: state.cases.filter(caseUnattended).length,
   };
+  const agents = [...new Map(state.cases.filter(c => c.assignee).map(c => [c.assignee.username || c.assignee.name, c.assignee.name || c.assignee.username])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
   const items = filteredCases();
   const rows = items.length ? `<div class="queue-row queue-head case-row" role="row"><span>Cliente</span><span>Motivo</span><span>Estado</span><span>Responsable</span><span>Desde</span></div>` + items.map(c => `<button class="queue-row case-row" role="row" data-case="${esc(c.case_id)}" style="--area:${areaVar("atencion")}" ${state.caseId === c.case_id ? 'aria-current="true"' : ""}>
       <span class="cell-customer"><strong>${esc(c.customer?.nombre || "Cliente sin nombre")}</strong><small class="mono">${esc(c.case_id)}</small></span>
       <span>${esc(c.kind_label)}${c.reason ? `<span class="cell-sub">${esc(c.reason.slice(0, 70))}</span>` : ""}</span>
-      <span><span class="tag ${c.status === "new" ? "warn" : c.status === "resolved" ? "ok" : ""}">${esc(CASE_STATUS_TEXT[c.status] || c.status)}</span>${c.service_sale?.active ? `<span class="cell-sub">Venta cerrada por Atención</span>` : ""}</span>
+      <span><span class="tag ${c.status === "new" ? "warn" : c.status === "resolved" ? "ok" : ""}">${esc(CASE_STATUS_TEXT[c.status] || c.status)}</span>${caseUnattended(c) ? `<span class="tag bad">Sin atender · ${esc(sinceLabel(c.assignee?.assigned_at || c.created_at))}</span>` : ""}${c.service_sale?.active ? `<span class="cell-sub">Venta cerrada por Atención</span>` : ""}</span>
       <span>${c.assignee ? esc(c.assignee.name) : '<span class="muted">Sin asignar</span>'}</span>
       <span>${esc(sinceLabel(c.created_at))}</span>
     </button>`).join("") : `<div class="empty"><strong>Sin casos</strong>No hay casos con este filtro.</div>`;
   view.innerHTML = `
     ${pageHead("atencion", "Atención a Clientes", AREA_INTRO.atencion, `<p class="muted" style="margin:0">${plural(counts.open, "caso abierto", "casos abiertos")}${counts.mine ? `, ${counts.mine} tuyos` : ""}</p>`)}
-    <div class="toolbar"><div class="segmented" role="group">${[["open", `Abiertos (${counts.open})`], ["mine", `Míos (${counts.mine})`], ["unassigned", `Sin asignar (${counts.unassigned})`], ["following", "En seguimiento"], ["resolved", "Atendidos"]].map(([k, l]) => `<button data-case-filter="${k}" aria-pressed="${state.caseFilter === k}">${esc(l)}</button>`).join("")}</div></div>
+    <div class="toolbar"><div class="segmented" role="group">${[["open", `Abiertos (${counts.open})`], ["unattended", `Sin atender +10 min (${counts.unattended})`], ["mine", `Míos (${counts.mine})`], ["unassigned", `Sin asignar (${counts.unassigned})`], ["following", "En seguimiento"], ["resolved", "Atendidos"]].map(([k, l]) => `<button data-case-filter="${k}" aria-pressed="${state.caseFilter === k}">${esc(l)}</button>`).join("")}</div>
+      <select class="input" data-case-agent aria-label="Persona asignada" style="max-width:220px"><option value="all" ${state.caseAgent === "all" ? "selected" : ""}>Todas las personas</option><option value="none" ${state.caseAgent === "none" ? "selected" : ""}>Sin asignar</option>${agents.map(([key, name]) => `<option value="${esc(key)}" ${state.caseAgent === key ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>
+      <select class="input" data-case-sort aria-label="Orden" style="max-width:180px">${[["recent", "Más recientes"], ["oldest", "Más antiguos"]].map(([k, l]) => `<option value="${k}" ${state.caseSort === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="queue" role="table" aria-label="Casos de Atención a Clientes">${rows}</div>`;
 }
 
@@ -2552,6 +2571,11 @@ document.addEventListener("change", event => {
   // Aprendizaje semanal: elegir otra semana.
   const pick = event.target.closest("select[data-weekly-pick]");
   if (pick) { state.weeklyId = pick.value || null; renderView(); }
+  // 9-dic: Atención a Clientes — filtro por persona asignada y orden.
+  const caseAgent = event.target.closest("select[data-case-agent]");
+  if (caseAgent) { state.caseAgent = caseAgent.value; renderView(); }
+  const caseSort = event.target.closest("select[data-case-sort]");
+  if (caseSort) { state.caseSort = caseSort.value; renderView(); }
   // 7-dic: Clientes — Supervisión filtra por responsable.
   const person = event.target.closest("select[data-client-person]");
   if (person) { state.filter.clientAssignee = person.value; renderView(); }

@@ -6,6 +6,9 @@ import { CASE_KIND_LABELS, CASE_STATUSES, OPEN_STATUSES } from "./case-store.js"
 // - Se asignan por turnos entre las personas activas del área "Atención a Clientes" (Admin las da de
 //   alta con su ID de Chatwoot); la conversación también se les asigna en Chatwoot.
 // - Fuera del horario de atención el caso espera y se asigna al abrir.
+// 9-dic: un caso que sigue en "Nuevo" (nadie lo ha tomado) más de 10 minutos genera alerta; se repite cada 30 min.
+export const UNATTENDED_MINUTES = 10;
+export const UNATTENDED_REPEAT_MINUTES = 30;
 const clip = (t, n = 140) => { const v = String(t || "").replace(/\s+/g, " ").trim(); return v.length > n ? `${v.slice(0, n - 1)}…` : v; };
 
 export class CustomerService {
@@ -176,6 +179,27 @@ export class CustomerService {
     return n;
   }
 
+  // Alertas de casos sin atender (9-dic): al responsable y a Supervisión; sin responsable, a todo Atención y a
+  // Supervisión. Solo en horario de atención.
+  async checkUnattended(nowMs = Date.now()) {
+    if (!this.isOpen()) return 0;
+    let n = 0;
+    for (const c of this.store.list({ status: "new" })) {
+      const since = Date.parse(c.assignee?.assigned_at || c.created_at || 0);
+      const minutes = Math.floor((nowMs - since) / 60000);
+      if (!since || minutes < UNATTENDED_MINUTES) continue;
+      const last = Date.parse(c.unattended_alert_at || 0);
+      if (last && nowMs - last < UNATTENDED_REPEAT_MINUTES * 60000) continue;
+      const owner = c.assignee?.username && !c.assignee.external ? [c.assignee.username] : this.agents().map(a => a.username);
+      const to = [...new Set([...owner, ...this.supervisors()])];
+      const who = c.assignee?.name ? ` · Responsable: ${c.assignee.name}` : " · Sin responsable";
+      await this.notify(c, "Caso de Atención a Clientes sin atender", `${c.customer?.nombre || "Cliente"} lleva ${minutes} min sin atender${who}`, to);
+      this.store.update(c.case_id, { unattended_alert_at: new Date(nowMs).toISOString(), unattended_alerts: Number(c.unattended_alerts || 0) + 1 }, "case.unattended_alert", { minutes, to });
+      n++;
+    }
+    return n;
+  }
+
   setStatus(caseId, status, { note = "", by = null } = {}) {
     const c = this.store.get(caseId);
     if (!c) throw new Error("Caso no encontrado");
@@ -186,7 +210,7 @@ export class CustomerService {
   }
 
   start(intervalMs = 60_000) {
-    const timer = setInterval(() => void this.tick().catch(e => this.logger.error?.("Atención a Clientes:", e?.message || e)), intervalMs);
+    const timer = setInterval(() => void this.tick().then(() => this.checkUnattended()).catch(e => this.logger.error?.("Atención a Clientes:", e?.message || e)), intervalMs);
     timer.unref?.();
     return () => clearInterval(timer);
   }
