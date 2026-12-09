@@ -16,7 +16,7 @@ import { publicSale } from "./sale-store.js";
 import { RETURN_TARGETS } from "./workflow-engine.js";
 import { openSaleFromChat, canMoveMiaChat, MOVE_TARGETS } from "./manual-sale.js";
 import { billingView, REMINDER_TEMPLATES } from "./client-billing.js";
-import { sendPaymentReminder, sendClientMessage, sendClientToService } from "./client-billing-service.js";
+import { sendPaymentReminder, sendClientMessage, sendClientToService, takeClientChat } from "./client-billing-service.js";
 import { extraAreasFor, canSeeClients, AREAS, ACTION_AREAS, QUEUE_LABELS, areaForQueue, canLeaveNote, canRequestCall, canRunAction, canSeeSale, hasArea, normalizeAreas, seesAllQueues, visibleQueues } from "./access/areas.js";
 import { LoginThrottle, REQUEST_HEADER, actorOf, clearSessionCookie, createAuthenticator, requireArea, requireUser, sessionCookie } from "./access/auth.js";
 import { normalizeUsername } from "./access/user-store.js";
@@ -828,6 +828,17 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
       try { await inspectorEvents?.record?.(Number(sale.conversation_id), "team_message_sent", { text: String(req.body?.text || ""), by: req.opsUser.name || req.opsUser.username }); } catch {}
       audit?.record?.("clientes.message", { username: req.opsUser.username, name: req.opsUser.name }, { sale_id: sale.sale_id });
       res.json({ ok: true, sale: saleView(saleStore.get(sale.sale_id), alertHours()) });
+    } catch (error) { fail(res, error); }
+  });
+  // 9-dic: Clientes interviene el chat (se le asigna en Chatwoot) para mandar plantillas.
+  router.post(salePath("billing/intervene"), async (req, res) => {
+    if (!canRunAction(req.opsUser, "billing/intervene")) return res.status(403).json({ error: "Esta acción corresponde a Captura o Clientes", code: "forbidden" });
+    const sale = visibleSale(req, res);
+    if (!sale) return;
+    try {
+      const result = await takeClientChat({ saleStore, workflow, chatwoot }, { saleId: sale.sale_id, user: req.opsUser });
+      audit?.record?.("clientes.intervene", { username: req.opsUser.username, name: req.opsUser.name }, { sale_id: sale.sale_id, conversation_id: sale.conversation_id });
+      res.json({ ok: true, sale: saleView(result.sale, alertHours()), chatwoot_url: chatwootConversationUrl({ conversation_id: Number(sale.conversation_id) }) });
     } catch (error) { fail(res, error); }
   });
   // 7-dic: Clientes pasa a Atención a Clientes un caso especializado que necesita llamada.

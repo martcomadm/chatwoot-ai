@@ -811,7 +811,7 @@ const ACT_META = {
   "sup-assign": ["sup", "user", "Elegir responsable"], "sup-plan": ["sup", "tag", "Plan 1 ↔ Plan 2"], "sup-name": ["sup", "pencil"],
   "sup-return": ["sup", "swap", "Mover a otra etapa"],
   "billing-remind": ["main", "money", "Mia le manda el recordatorio"], "billing-payment": ["main", "upload", "La fecha pasa al mes siguiente"],
-  "billing-message": ["client", "pencil", "Le llega por WhatsApp desde Mia"], "billing-day": ["data", "calendar", "Día del mes en que paga"], "billing-assign": ["data", "user", "Quién de Captura lo sigue"], "billing-service": ["client", "phone", "Caso especializado que necesita llamada"],
+  "billing-message": ["client", "pencil", "Le llega por WhatsApp desde Mia"], "billing-day": ["data", "calendar", "Día del mes en que paga"], "billing-assign": ["data", "user", "Quién de Captura lo sigue"], "billing-service": ["client", "phone", "Caso especializado que necesita llamada"], "billing-intervene": ["client", "user", "Te asigna el chat en Chatwoot para mandar plantillas"],
 };
 const ACT_GROUPS = [["data", "Datos del expediente"], ["client", "Con el cliente"], ["issue", "Correcciones e incidencias"], ["sup", ""]];
 function actIcon(name) { return `<svg class="act-ico" viewBox="0 0 24 24" aria-hidden="true">${ACT_ICONS[name] || ACT_ICONS.pencil}</svg>`; }
@@ -892,6 +892,8 @@ function areaActions(sale) {
     add("billing-payment", "Registrar pago del mes");
     add("billing-day", "Cambiar día de pago");
     add("billing-assign", "Cambiar responsable");
+    // 9-dic: se le asigna el chat en Chatwoot para mandar plantillas desde ahí.
+    if (sale.conversation_id) add("billing-intervene", "Intervenir chat (asignármelo)");
     if (sale.conversation_id) add("billing-service", "Pasar a Atención a Clientes (llamada)");
   }
   // Solicitar llamada: el área que tiene el expediente o Supervisión, en cualquier etapa activa.
@@ -1230,6 +1232,15 @@ async function saleAction(action) {
     case "billing-day": {
       const data = await ask({ title: "Cambiar día de pago", text: "Día del mes en que el cliente paga. Si el mes es más corto (por ejemplo, 31 en febrero), se toma el último día.", fields: [{ name: "day", label: "Día del mes (1 a 31)", type: "number", required: true, value: String(sale.billing?.due_day || "") }], confirm: "Guardar", area });
       if (data) done = await post("billing/day", { day: Number(data.day) }, "Día de pago actualizado");
+      break;
+    }
+    case "billing-intervene": {
+      const owner = sale.billing?.chat_owner;
+      const ok = await ask({ title: "Intervenir chat", text: `La conversación de este cliente se te asigna en Chatwoot para que le des seguimiento y puedas mandarle plantillas desde ahí (fuera de las 24 horas solo se puede escribir con plantilla).${owner ? `<br><br>Último en intervenir: ${esc(owner.name || owner.username)} · ${esc(dateTime(owner.at))}.` : ""}`, fields: [], confirm: "Asignármelo", area });
+      if (ok) {
+        done = await post("billing/intervene", {}, "Chat asignado a ti en Chatwoot");
+        if (done?.chatwoot_url) window.open(done.chatwoot_url, "_blank", "noopener");
+      }
       break;
     }
     case "billing-service": {

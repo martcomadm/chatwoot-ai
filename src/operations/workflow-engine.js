@@ -488,6 +488,13 @@ export class SaleWorkflowEngine {
     return this.store.update(id, { billing: { ...billing, service, service_history: [...(billing.service_history || []), service].slice(-20) } }, "billing.sent_to_service", { reason: service.reason, case_id: service.case_id, by: service.by });
   }
 
+  // 9-dic: alguien de Clientes/Captura tomó la conversación en Chatwoot (para mandar plantillas).
+  recordBillingChatTaken(id, payload = {}) {
+    const { billing } = this.completedForBilling(id);
+    const chat_owner = { username: payload.username || null, name: payload.name || null, agent_id: payload.agent_id || null, at: new Date().toISOString() };
+    return this.store.update(id, { billing: { ...billing, chat_owner } }, "billing.chat_taken", { by: chat_owner.name || chat_owner.username, agent_id: chat_owner.agent_id });
+  }
+
   recordBillingReminder(id, payload = {}) {
     const { billing } = this.completedForBilling(id);
     const reminder = { at: new Date().toISOString(), by: payload.by || null, via: payload.via, template: payload.template || null, text: String(payload.text || "").slice(0, 600), due: billing.next_due };

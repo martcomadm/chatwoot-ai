@@ -111,3 +111,21 @@ export function captureAgentFor(sale, users, nextCaptureAgent = () => 0) {
   const inArea = user?.active && (user.areas || []).some(a => a === "captura" || a === "clientes");
   return inArea && Number(user.chatwoot_agent_id) ? Number(user.chatwoot_agent_id) : Number(nextCaptureAgent() || 0);
 }
+
+// 9-dic: "Intervenir chat (asignármelo)" en el expediente de Clientes: la conversación se asigna en Chatwoot a quien lo
+// pide para que desde ahí pueda mandar plantillas (fuera de las 24 h solo se puede con plantilla). El cobro no cambia.
+export async function takeClientChat({ saleStore, workflow, chatwoot }, { saleId, user = {} }) {
+  const sale = saleStore.get(saleId);
+  if (!sale) throw new Error("Expediente no encontrado");
+  if (sale.queue !== "completed") throw new Error("Solo para clientes completados");
+  if (!sale.conversation_id) throw new Error("Este cliente no tiene conversación en Chatwoot");
+  const agentId = Number(user.chatwoot_agent_id || 0);
+  if (!agentId) throw new Error("Tu usuario no tiene un agente de Chatwoot. Pide a Admin que lo configure para poder intervenir.");
+  if (!chatwoot?.assignConversation) throw new Error("Chatwoot no está disponible");
+  workflow.completedForBilling(saleId);
+  await chatwoot.assignConversation(Number(sale.conversation_id), agentId);
+  const name = user.name || user.username;
+  try { await chatwoot.sendMessage?.(Number(sale.conversation_id), `CLIENTES INTERVINO ESTE CHAT\nResponsable: ${name}\nLa conversación quedó asignada a esta persona para darle seguimiento y mandarle plantillas desde Chatwoot.`, true); } catch {}
+  const updated = saleStore.runAs({ username: user.username || null, name }, () => workflow.recordBillingChatTaken(saleId, { username: user.username, name, agent_id: agentId }));
+  return { sale: updated };
+}

@@ -73,6 +73,7 @@ export const ACTION_AREAS = Object.freeze({
   "billing/day": ["captura", "clientes"],
   "billing/assign": ["captura", "clientes"],
   "billing/service": ["captura", "clientes"],
+  "billing/intervene": ["captura", "clientes"],
 });
 
 // 7-dic: pestañas que no son un área de usuario. "Clientes" (después de Cobranza): quien es de Captura (y
