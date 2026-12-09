@@ -599,6 +599,13 @@ export class ConversationProcessor {
       await this.memories.markProcessedMany(conversationId, messageIds);
       return;
     }
+    // 9-dic (#12870): solo emojis ("😘🌾", "💌🌹💋") después de que Mia ya se presentó: no se contesta; antes recibía
+    // una y otra vez "¿qué buscas principalmente…?".
+    if (!/[\p{L}\p{N}]/u.test(combinedText) && /\p{Extended_Pictographic}/u.test(combinedText) && !batch.some(hasAttachments) && this.memories.get(conversationId)?.presentacion_realizada) {
+      await this.record(conversationId, "emoji_only_skipped", { customer_text: combinedText.slice(0, 40) });
+      await this.memories.markProcessedMany(conversationId, messageIds);
+      return;
+    }
     // Respuesta automática de otro negocio: no se contesta (no es el cliente escribiendo).
     if ((isAutoReply(combinedText) || isChainSpam(combinedText)) && !batch.some(hasAttachments)) {
       await this.record(conversationId, "auto_reply_ignored", { customer_text: combinedText.slice(0, 300) });

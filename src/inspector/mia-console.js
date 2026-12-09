@@ -101,6 +101,7 @@ export const EVENT_LABELS = {
   stop_label_skip: "No respondió: el chat tiene una etiqueta de cierre",
   reply_outside_window: "Fuera de la ventana de 24 h (se usa plantilla)",
   auto_reply_ignored: "Respuesta automática del cliente ignorada",
+  emoji_only_skipped: "No respondió: el cliente solo mandó emojis",
   chatwoot_messages_fetch_failed: "No se pudieron leer los mensajes de Chatwoot",
   audio_transcribed: "Nota de voz transcrita",
   audio_transcription_failed: "No se pudo transcribir la nota de voz",
@@ -130,7 +131,7 @@ const eventLabel = e => e.type === "handoff" && e.details?.rotation === "atencio
 // 9-nov: lo que escribió el modelo avanzado se marca (y por qué se usó).
 const replyLabel = d => `${sourceLabel(d?.decision_source)}${d?.model_tier === "strong" ? ` · modelo avanzado${d?.hard_turn ? ` (${d.hard_turn})` : ""}` : ""}`;
 
-const SILENCE_EVENTS = new Set(["already_answered_skip", "empty_batch_skipped", "duplicate_turn_skipped", "audio_transcription_failed", "empty_reply_skipped", "human_replied_skip", "person_answering_skip", "reassigned_skip", "stop_label_skip", "mia_paused_skip", "ai_error", "processing_error", "after_hours_skipped", "reply_outside_window", "duplicate_reply_suppressed", "reply_superseded", "auto_reply_ignored", "chatwoot_messages_fetch_failed", "followup_cancelled", "handoff", "specialized_advice_handoff", "ignored_out_of_schedule", "agent_owned_skip", "onboarding_declined", "payment_extension_requested", "capture_review_handoff",
+const SILENCE_EVENTS = new Set(["already_answered_skip", "empty_batch_skipped", "duplicate_turn_skipped", "audio_transcription_failed", "empty_reply_skipped", "human_replied_skip", "person_answering_skip", "reassigned_skip", "stop_label_skip", "mia_paused_skip", "ai_error", "processing_error", "after_hours_skipped", "reply_outside_window", "duplicate_reply_suppressed", "reply_superseded", "auto_reply_ignored", "emoji_only_skipped", "chatwoot_messages_fetch_failed", "followup_cancelled", "handoff", "specialized_advice_handoff", "ignored_out_of_schedule", "agent_owned_skip", "onboarding_declined", "payment_extension_requested", "capture_review_handoff",
   // 7-dic: también salen en el export, para medir la IA de intención, el filtro y los mensajes viejos.
   "ai_intent_used", "ai_reply_guarded", "stale_batch_skipped", "sale_opened_manually"]);
 export const exportEventTypes = () => SILENCE_EVENTS;

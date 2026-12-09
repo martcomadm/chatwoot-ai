@@ -29,7 +29,9 @@ export function detectQuestion(text){
   // "Me interesa mucho el servicio que ofrecen" (13-nov, #11692) es interés, no pregunta por los planes.
   if(!/[?¿]/.test(String(text))&&/^(?:(?:si|pues|pero|y)\s+)?me interesa(?:\s+(?:mucho|bastante))?\s+(?:el|su)\s+servicio(?:\s+que\s+(?:ofrecen|ofreces|manejan))?[ .!]*$/.test(v)) return null;
   if(/\b(que ofrecen|que incluye|que manejan|cuales? (?:son )?(?:los )?(?:beneficios|planes|paquetes|servicios)|que (?:beneficios|planes|paquetes|servicios) (?:tienen|manejan|ofrecen)|diferencia entre (?:el )?plan)\b/.test(v)) return {type:'services',answerKey:'services'};
-  if(/\b(donde (?:estan|se encuentran|se ubican)|ubicacion|oficinas?|direccion|direcci[oó]n|razon social|confiable|estafa|fraude|son reales)\b/.test(v)) return {type:'trust',answerKey:'trust'};
+  // 9-dic (#12987, #12990): "ayer fui a las oficinas (del IMSS)…" y "me acabo de cambiar de casa, esta es mi
+  // dirección actual" recibieron "Nuestra operación está en la CDMX…". Solo cuenta si pregunta por las de MARTCOM.
+  if(/\b(donde (?:estan|se encuentran|se ubican|quedan)|ubicacion|(?:sus|tus|su) (?:oficinas?|direccion)|(?:tienen|hay|cuentan con) (?:alguna |unas? )?oficinas?|oficinas? (?:de ustedes|de martcom|fisicas?)|direccion de (?:ustedes|la empresa|martcom|sus oficinas)|razon social|confiable|estafa|fraude|son reales)\b/.test(v)) return {type:'trust',answerKey:'trust'};
   if(/cotizaci[oó]n de qu[eé]|qu[eé] cotizaci[oó]n|a qu[eé] te refieres con cotizaci[oó]n/.test(v)) return {type:'clarify_quote',answerKey:'clarify_quote'};
   if(/(?:que|qu[eé]) (?:es|significa) (?:el )?curp|en qu[eé] consiste (?:el )?curp|curp es la fecha/.test(v)) return {type:'explain_curp',answerKey:'explain_curp'};
   // Cómo es el alta (con qué empresa / patrón). Ya no se transfiere: Mia responde con el texto oficial.

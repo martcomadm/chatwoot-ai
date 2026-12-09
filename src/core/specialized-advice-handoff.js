@@ -20,8 +20,8 @@ export function specializedAdviceHandoff(text="", memory={}){
   const imssDiscrepancy=/\b(?:no coincide|desconozco (?:esas |las |unas |ese |el )?(?:semanas|periodo|patron|empresa|alta|movimiento)|duplicad|homonim|correccion de datos|regularizar|error en (?:mi )?(?:nss|curp|semanas|vigencia))\w*\b/.test(v)
     || /\binconsisten\w*\b.{0,40}\b(?:nss|curp|semanas|datos|nombre|historial|registro)\b|\b(?:nss|curp|semanas|datos|nombre|historial|registro)\b.{0,40}\binconsisten\w*\b/.test(v);
   // 8-dic (#12900): "Si te paso el número del seguro social y una copia de mi INE, ¿puedes investigar eso?".
-  const verificationNeeded=/\b(?:puedes (?:consultar|revisar|verificar|investigar|checar|buscar)|pueden (?:investigar|checar|buscar)|revisa (?:mi|mis)|consulta (?:mi|mis)|verifica (?:mi|mis))\b/.test(v)
-    && /\b(?:nss|curp|vigencia|semanas|historial|pension|imss|seguro social)\b/.test(v);
+  const verificationNeeded=/\b(?:puedes (?:consultar|revisar|verificar|investigar|checar|buscar)|pueden (?:investigar|checar|buscar)|(?:me|que me) (?:investigue|investiguen|busque|busquen|localice|localicen)\b|revisa (?:mi|mis)|consulta (?:mi|mis)|verifica (?:mi|mis))\b/.test(v)
+    && /\b(?:nss|curp|vigencia|semanas|historial|pension|imss|seguro social|cotizaciones)\b/.test(v);
 
   // Pensión por invalidez y unificación de números de seguridad social: los revisa una persona
   // (casos reales 24 y 25-oct: recibieron tres veces la respuesta de cirugías o solo los precios).
@@ -34,7 +34,10 @@ export function specializedAdviceHandoff(text="", memory={}){
   // 8-dic (#12943): "como no puedo comprobar cotización antes de 1997 no me la aceptaron (la jubilación)": pensión
   // negada; la revisa una persona, no se responde con la explicación general ni con un plan.
   const pensionDenied=/\b(?:pension\w*|jubilacion|jubilarme|pensionarme)\b/.test(v)
-    && /\b(?:no me la (?:aceptaron|dieron|autorizaron|otorgaron|quisieron dar)|me la (?:negaron|rechazaron)|me (?:negaron|rechazaron) (?:la|mi) (?:pension|jubilacion)|negativa de (?:pension|jubilacion)|me dieron (?:la |una )?negativa)\b/.test(v);
+    && /\b(?:no me la (?:aceptaron|dieron|autorizaron|otorgaron|quisieron dar)|me la (?:negaron|rechazaron)|me (?:negaron|rechazaron) (?:la|mi) (?:pension|jubilacion)|negativa de (?:pension|jubilacion)|me dieron (?:la |una )?negativa|(?:pension|jubilacion) (?:denegada|negada|rechazada))\b/.test(v);
+  // 9-dic (#13021): quiere seguir pagando su crédito INFONAVIT "bajo descuento" (vía nómina) con el alta: lo explica
+  // una persona; Mia le había contestado "no manejamos descuentos" y la clienta terminó molesta.
+  if(/\bcredito\b.{0,80}\b(?:bajo|por|via|con)\s+descuento\b|\bdescuento\s+(?:de|por|via|en)\s+(?:nomina|credito|infonavit)\b/.test(v)) return {reason:"Quiere seguir pagando su crédito INFONAVIT por descuento vía nómina con el alta: requiere que una persona le explique.",kind:"specialized_infonavit"};
   if(pensionDenied) return {reason:"Al cliente le negaron la pensión: requiere revisión de su caso.",kind:"specialized_pension"};
   if(disabilityPension) return {reason:"El cliente pregunta por una pensión por invalidez: requiere revisión de su caso.",kind:"specialized_disability_pension"};
   if(pensionStrategy) return {reason:"El cliente pide asesoría sobre su estrategia de pensión (modalidades o cuándo pensionarse).",kind:"specialized_pension"};

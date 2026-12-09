@@ -173,6 +173,8 @@ export function contextualPlanExplanation(memory = {}, combinedText = "") {
 export function priceObjectionDecision(memory = {}, combinedText = "") {
   if (memory?.sales_cycle?.authorized) return null;
   const value = norm(combinedText);
+  // 9-dic (#13021): "pagar mi crédito… bajo descuento" / "descuento de nómina" no pide rebaja del precio.
+  if (/\b(?:bajo|por|via|con)\s+descuento\b|\bdescuento\s+(?:de|por|via|en)\s+(?:nomina|credito|infonavit)\b/.test(value)) return null;
   const objection = /\b(?:caro|cara|carito|carita|carisimo|carisima|costoso|costosa|barato|barata|descuento|rebaja|economico|economica|presupuesto|no me alcanza|fuera de mi presupuesto|bajar(?:me)? el precio|mejor precio|mas barato|menos caro|precio elevado|precio alto)\b/.test(value);
   if (!objection) return null;
   // "Compárteme lo del plan 2 porque es más caro, ¿cuál es la diferencia?" (caso real 22-oct) pide la

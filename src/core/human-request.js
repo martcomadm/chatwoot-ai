@@ -33,6 +33,9 @@ const PATTERNS = [
   /\bno (?:me )?(?:han dado|dieron|pueden dar|quieren dar|han podido dar)\s+(?:de\s+)?(?:la\s+)?baja\b|\bno presentan la baja\b|\bmi tramite esta detenido\b/,
   /\bno he (?:tenido|recibido) (?:ninguna |una )?respuesta\b|\bsigo esperando\b.{0,30}\b(?:respuesta|llamada|que me)\b|^sigo esperando$/,
   /\bno se con quien hablo\b|\b(?:que|usted|ustedes) no entiend\w+\b|\bno me entiend\w+\b/,
+  // 9-dic (#13021): "Pero no me contestas lo que te pregunto", "Es que no me resuelves mis dudas", "Ese no es el
+  // punto": Mia siguió repitiendo el Plan 1; pasa a una persona.
+  /\bno me (?:contestas|contesta|contestan|respondes|responde|responden)\b.{0,25}\b(?:lo que|mis? (?:dudas?|preguntas?)|pregunt\w*)\b|\bno me (?:resuelves|resuelve|resuelven|aclaras|aclara|aclaran)\b.{0,15}\bdudas?\b|^(?:pero\s+|es que\s+)?ese no es el punto\b/,
   /\b(?:hdspm|chspm|hdp|hijos? de (?:su|tu) (?:puta|perra|chingada)|chingu?en a su|pendej[oa]s?|rater[oa]s|ladrones|estafadores)\b/,
 ];
 

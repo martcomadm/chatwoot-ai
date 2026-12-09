@@ -13,6 +13,8 @@ export const FACT_LOCKED_TYPES = new Set([
   "afore_lookup",
   // 8-dic: "no tengo afore ni infonavit".
   "no_afore_needed",
+  // 9-dic: cuándo se registran beneficiarios.
+  "beneficiary_timing",
   "pension_in_process",
   "pension_not_paid",
   "credit_payment", "advice_cost", "afore_withdrawal", "business_hours", "infonavit_credit_eligibility", "afore_statement", "pension_already_granted",
