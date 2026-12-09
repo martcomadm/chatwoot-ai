@@ -1680,6 +1680,10 @@ state.caseAgent = "all";
 const UNATTENDED_MIN = 10;
 const caseWaitingMin = c => Math.floor((Date.now() - Date.parse(c.assignee?.assigned_at || c.created_at || 0)) / 60000);
 const caseUnattended = c => c.status === "new" && caseWaitingMin(c) >= UNATTENDED_MIN;
+// 9-dic: llamadas agendadas.
+const caseCall = c => c.scheduled_call && !c.scheduled_call.done && c.status !== "resolved" ? c.scheduled_call : null;
+const CALL_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const callWhen = call => `${Number(call.date.slice(8, 10))}-${CALL_MONTHS[Number(call.date.slice(5, 7)) - 1]} · ${call.time}`;
 
 async function loadCases() {
   try { state.cases = (await api("/operations/api/cases")).items || []; } catch { state.cases = []; }
@@ -1693,9 +1697,12 @@ function filteredCases() {
     : f === "mine" ? c.assignee?.username === me && c.status !== "resolved"
     : f === "unassigned" ? !c.assignee && c.status !== "resolved"
     : f === "unattended" ? caseUnattended(c)
+    : f === "calls" ? Boolean(caseCall(c))
     : c.status === f)
     .filter(c => agent === "all" ? true : agent === "none" ? !c.assignee : (c.assignee?.username || c.assignee?.name) === agent);
   const at = c => Date.parse(c.created_at || 0);
+  // Llamadas agendadas: siempre de la más próxima a la más lejana.
+  if (f === "calls") return items.sort((a, b) => Date.parse(caseCall(a).at) - Date.parse(caseCall(b).at));
   return items.sort((a, b) => state.caseSort === "oldest" ? at(a) - at(b) : at(b) - at(a));
 }
 
@@ -1715,19 +1722,20 @@ async function renderCustomerService(view) {
     mine: state.cases.filter(c => c.assignee?.username === me && c.status !== "resolved").length,
     unassigned: state.cases.filter(c => !c.assignee && c.status !== "resolved").length,
     unattended: state.cases.filter(caseUnattended).length,
+    calls: state.cases.filter(caseCall).length,
   };
   const agents = [...new Map(state.cases.filter(c => c.assignee).map(c => [c.assignee.username || c.assignee.name, c.assignee.name || c.assignee.username])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
   const items = filteredCases();
   const rows = items.length ? `<div class="queue-row queue-head case-row" role="row"><span>Cliente</span><span>Motivo</span><span>Estado</span><span>Responsable</span><span>Desde</span></div>` + items.map(c => `<button class="queue-row case-row" role="row" data-case="${esc(c.case_id)}" style="--area:${areaVar("atencion")}" ${state.caseId === c.case_id ? 'aria-current="true"' : ""}>
       <span class="cell-customer"><strong>${esc(c.customer?.nombre || "Cliente sin nombre")}</strong><small class="mono">${esc(c.case_id)}</small></span>
       <span>${esc(c.kind_label)}${c.reason ? `<span class="cell-sub">${esc(c.reason.slice(0, 70))}</span>` : ""}</span>
-      <span><span class="tag ${c.status === "new" ? "warn" : c.status === "resolved" ? "ok" : ""}">${esc(CASE_STATUS_TEXT[c.status] || c.status)}</span>${caseUnattended(c) ? `<span class="tag bad">Sin atender · ${esc(sinceLabel(c.assignee?.assigned_at || c.created_at))}</span>` : ""}${c.service_sale?.active ? `<span class="cell-sub">Venta cerrada por Atención</span>` : ""}</span>
+      <span><span class="tag ${c.status === "new" ? "warn" : c.status === "resolved" ? "ok" : ""}">${esc(CASE_STATUS_TEXT[c.status] || c.status)}</span>${caseUnattended(c) ? `<span class="tag bad">Sin atender · ${esc(sinceLabel(c.assignee?.assigned_at || c.created_at))}</span>` : ""}${caseCall(c) ? `<span class="tag ${Date.parse(caseCall(c).at) < Date.now() ? "bad" : "warn"}" title="${esc(caseCall(c).note || "Llamada agendada")}">📞 ${esc(callWhen(caseCall(c)))}</span>` : ""}${c.service_sale?.active ? `<span class="cell-sub">Venta cerrada por Atención</span>` : ""}</span>
       <span>${c.assignee ? esc(c.assignee.name) : '<span class="muted">Sin asignar</span>'}</span>
       <span>${esc(sinceLabel(c.created_at))}</span>
     </button>`).join("") : `<div class="empty"><strong>Sin casos</strong>No hay casos con este filtro.</div>`;
   view.innerHTML = `
     ${pageHead("atencion", "Atención a Clientes", AREA_INTRO.atencion, `<p class="muted" style="margin:0">${plural(counts.open, "caso abierto", "casos abiertos")}${counts.mine ? `, ${counts.mine} tuyos` : ""}</p>`)}
-    <div class="toolbar"><div class="segmented" role="group">${[["open", `Abiertos (${counts.open})`], ["unattended", `Sin atender +10 min (${counts.unattended})`], ["mine", `Míos (${counts.mine})`], ["unassigned", `Sin asignar (${counts.unassigned})`], ["following", "En seguimiento"], ["resolved", "Atendidos"]].map(([k, l]) => `<button data-case-filter="${k}" aria-pressed="${state.caseFilter === k}">${esc(l)}</button>`).join("")}</div>
+    <div class="toolbar"><div class="segmented" role="group">${[["open", `Abiertos (${counts.open})`], ["unattended", `Sin atender +10 min (${counts.unattended})`], ["calls", `Llamadas agendadas (${counts.calls})`], ["mine", `Míos (${counts.mine})`], ["unassigned", `Sin asignar (${counts.unassigned})`], ["following", "En seguimiento"], ["resolved", "Atendidos"]].map(([k, l]) => `<button data-case-filter="${k}" aria-pressed="${state.caseFilter === k}">${esc(l)}</button>`).join("")}</div>
       <select class="input" data-case-agent aria-label="Persona asignada" style="max-width:220px"><option value="all" ${state.caseAgent === "all" ? "selected" : ""}>Todas las personas</option><option value="none" ${state.caseAgent === "none" ? "selected" : ""}>Sin asignar</option>${agents.map(([key, name]) => `<option value="${esc(key)}" ${state.caseAgent === key ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>
       <select class="input" data-case-sort aria-label="Orden" style="max-width:180px">${[["recent", "Más recientes"], ["oldest", "Más antiguos"]].map(([k, l]) => `<option value="${k}" ${state.caseSort === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="queue" role="table" aria-label="Casos de Atención a Clientes">${rows}</div>`;
@@ -2229,6 +2237,8 @@ async function openCase(id) {
     // Atención cerró la venta y se queda con el cliente: Mia ya no sigue el proceso de venta (28-oct).
     if (c.conversation_id && !c.service_sale?.active) buttons.push(`<button class="btn small primary" data-case-act="close_sale">Venta cerrada por Atención</button>`);
     // 9-dic: regresar el chat a Mia (con motivo), pasar a un área si salió venta, cerrar caso muerto.
+    buttons.push(`<button class="btn small" data-case-act="schedule_call">${caseCall(c) ? "Cambiar llamada agendada" : "Agendar llamada"}</button>`);
+    if (caseCall(c)) buttons.push(`<button class="btn small primary" data-case-act="call_done">Llamada hecha</button>`);
     if (c.conversation_id) buttons.push(`<button class="btn small" data-case-act="return_chat_mia">Regresar chat a Mia</button>`);
     if (result.can.move) buttons.push(`<button class="btn small primary" data-case-act="move_area">Pasar a área (venta)</button>`);
     if (result.can.return) buttons.push(`<button class="btn small primary" data-case-act="return">Regresar expediente</button>`);
@@ -2239,7 +2249,7 @@ async function openCase(id) {
   if (result.can.assign && c.status !== "resolved") buttons.push(`<button class="btn small" data-case-act="assign">Reasignar a…</button>`);
   const history = [...(c.events || [])].reverse().map(e => {
     const d = e.details || {};
-    const what = { "case.created": "Caso creado", "case.assigned": d.by_rotation ? `Asignado por rotación a ${d.to_name}` : `Asignado a ${d.to_name}`, "case.unassigned": "Sin responsable disponible", "case.in_progress": "Atendiendo", "case.following": "En seguimiento", "case.resolved": "Atendido", "case.new": "Reabierto", "case.note": "Nuevo motivo", "case.linked_sale": "Ligado al expediente", "case.sale_closed": "Venta cerrada por Atención a Clientes", "case.sale_returned": "Regresado a Mia", "case.unattended_alert": `Alerta: ${d.minutes ?? ""} min sin atender` }[e.type] || e.type;
+    const what = { "case.created": "Caso creado", "case.assigned": d.by_rotation ? `Asignado por rotación a ${d.to_name}` : `Asignado a ${d.to_name}`, "case.unassigned": "Sin responsable disponible", "case.in_progress": "Atendiendo", "case.following": "En seguimiento", "case.resolved": "Atendido", "case.new": "Reabierto", "case.note": "Nuevo motivo", "case.linked_sale": "Ligado al expediente", "case.sale_closed": "Venta cerrada por Atención a Clientes", "case.sale_returned": "Regresado a Mia", "case.unattended_alert": `Alerta: ${d.minutes ?? ""} min sin atender`, "case.call_scheduled": "Llamada agendada", "case.call_done": "Llamada hecha", "case.call_alert": d.kind === "due" ? "Aviso: es hora de la llamada" : "Aviso de las 9:00: llamada hoy" }[e.type] || e.type;
     return `<li class="${e.actor ? "person" : ""}"><div><div class="what">${esc(what)}</div>${d.note ? `<div>${esc(d.note)}</div>` : ""}${e.type === "case.assigned" && d.chatwoot === false ? `<div class="muted">No se asignó en Chatwoot (falta su ID de Chatwoot en Admin)</div>` : ""}<div class="meta">${esc(actorName(e.actor))}, ${esc(dateTime(e.at))}</div></div></li>`;
   }).join("");
   const html = `
@@ -2251,6 +2261,7 @@ async function openCase(id) {
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="tag area" style="--area:${areaVar("atencion")}">${esc(c.kind_label)}</span><span class="tag">${esc(CASE_STATUS_TEXT[c.status] || c.status)}</span>${c.service_sale?.active ? `<span class="tag ok">Venta cerrada por Atención</span>` : ""}</div>
           ${c.service_sale?.active ? `<div class="notice" style="margin-top:10px"><strong>Este cliente se queda con Atención a Clientes.</strong> Mia no le contesta ni le da seguimiento; si debe volver al proceso normal, usa “Regresar a Mia”.</div>` : ""}
           ${c.reason ? `<p style="margin:10px 0 0">${esc(c.reason)}</p>` : ""}
+          ${caseCall(c) ? `<div class="notice" style="margin-top:10px"><strong>📞 Llamada agendada: ${esc(callWhen(caseCall(c)))}</strong>${caseCall(c).note ? ` · ${esc(caseCall(c).note)}` : ""}<br><span class="muted small">Agendó ${esc(caseCall(c).by || "—")}. Aviso a las 9:00 de ese día y a la hora de la llamada.</span></div>` : ""}
           ${result.service ? `<div class="notice warn" style="margin-top:10px"><strong>Expediente en pausa en ${esc(result.service.queue_label)}.</strong> Cuando lo soluciones, regrésalo a esa área o pásalo a la que deba revisarlo.</div>` : ""}
           <div style="margin-top:12px"><span class="muted">Responsable:</span> <strong>${c.assignee ? esc(c.assignee.name) : "Sin asignar"}</strong></div>
           ${buttons.length ? `<div class="actions" style="margin-top:12px">${buttons.join("")}</div>` : ""}
@@ -2299,6 +2310,20 @@ async function caseAction(action) {
   if (action === "close_sale") {
     const data = await ask({ title: "Venta cerrada por Atención", text: "El cliente se queda contigo: Mia ya no le contestará ni seguirá el proceso de venta en esta conversación.", fields: [{ name: "plan", label: "Plan", type: "select", options: [["plan_1", "Plan 1"], ["plan_2", "Plan 2"], ["", "Otro / sin definir"]], value: c.customer?.plan || "plan_1" }, { name: "note", label: "Nota (opcional)", type: "textarea", placeholder: "Ej. cerró por llamada, manda documentos mañana" }], confirm: "Cerrar venta", area: "atencion" });
     if (data) done = await post("close-sale", { plan: data.plan, note: data.note }, "Venta cerrada: el cliente se queda con Atención");
+  }
+  if (action === "schedule_call") {
+    const current = caseCall(c);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date());
+    const data = await ask({ title: current ? "Cambiar llamada agendada" : "Agendar llamada", text: "Hora de la Ciudad de México. Te llega un aviso ese día a las 9:00 a. m. y otro a la hora de la llamada.", fields: [
+      { name: "date", label: "Fecha", type: "date", required: true, value: current?.date || today },
+      { name: "time", label: "Hora", type: "time", required: true, value: current?.time || "" },
+      { name: "note", label: "Nota (opcional)", type: "textarea", value: current?.note || "", placeholder: "Ej. explicarle su cálculo de pensión" },
+    ], confirm: "Agendar", area: "atencion" });
+    if (data) done = await post("schedule-call", { date: data.date, time: data.time, note: data.note }, "Llamada agendada");
+  }
+  if (action === "call_done") {
+    const data = await ask({ title: "Llamada hecha", fields: [{ name: "note", label: "¿Cómo te fue? (opcional)", type: "textarea", placeholder: "Ej. le expliqué su cálculo; manda documentos mañana" }], confirm: "Marcar como hecha", area: "atencion" });
+    if (data) done = await post("call-done", { note: data.note }, "Llamada marcada como hecha");
   }
   if (action === "return_chat_mia") {
     const data = await ask({ title: "Regresar chat a Mia", text: "Mia vuelve a atender esta conversación con el proceso normal: se le asigna en Chatwoot, se quitan las etiquetas que la callan y el caso se cierra. Al cliente no le llega ningún mensaje.", fields: [{ name: "note", label: "¿Por qué regresa con Mia?", type: "textarea", required: true, placeholder: "Ej. ya resolví su duda de pago; quiere seguir con la venta" }], confirm: "Regresar a Mia", area: "atencion" });

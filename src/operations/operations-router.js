@@ -694,6 +694,21 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
     catch (error) { fail(res, error); }
   });
 
+  // 9-dic: llamadas agendadas (avisos ese día a las 9:00 y a la hora).
+  router.post("/operations/api/cases/:id/schedule-call", (req, res) => {
+    const c = visibleCase(req, res);
+    if (!c) return;
+    if (!canWorkCase(req.opsUser, c)) return res.status(403).json({ error: "Este caso no es tuyo", code: "forbidden" });
+    try { res.json({ ok: true, case: caseView(customerService.scheduleCall(c.case_id, { date: req.body?.date, time: req.body?.time, note: req.body?.note, by: actorOf(req.opsUser) })) }); }
+    catch (error) { fail(res, error); }
+  });
+  router.post("/operations/api/cases/:id/call-done", (req, res) => {
+    const c = visibleCase(req, res);
+    if (!c) return;
+    if (!canWorkCase(req.opsUser, c)) return res.status(403).json({ error: "Este caso no es tuyo", code: "forbidden" });
+    try { res.json({ ok: true, case: caseView(customerService.completeCall(c.case_id, { note: req.body?.note, by: actorOf(req.opsUser) })) }); }
+    catch (error) { fail(res, error); }
+  });
   // 9-dic: regresar el chat a Mia (con motivo), pasar a un área si salió venta y cerrar casos muertos.
   const caseDeps = () => ({ customerService, memories, chatwoot, workflow, saleStore, inspectorEvents, miaAgentId: config?.chatwoot?.agentId || null });
   router.post("/operations/api/cases/:id/return-chat-mia", async (req, res) => {

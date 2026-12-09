@@ -6,6 +6,27 @@ import { CASE_KIND_LABELS, CASE_STATUSES, OPEN_STATUSES } from "./case-store.js"
 // - Se asignan por turnos entre las personas activas del área "Atención a Clientes" (Admin las da de
 //   alta con su ID de Chatwoot); la conversación también se les asigna en Chatwoot.
 // - Fuera del horario de atención el caso espera y se asigna al abrir.
+// 9-dic: llamadas agendadas en Atención a Clientes. La fecha y hora se capturan en hora de la Ciudad de México.
+export const CALL_TZ = "America/Mexico_City";
+export const CALL_MORNING_HOUR = 9;
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+function tzParts(ms, timeZone = CALL_TZ) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, minute: Number(p.minute) };
+}
+// "2026-12-10" + "11:30" en CDMX → instante UTC.
+export function localDateTimeToUtc(date, time, timeZone = CALL_TZ) {
+  const [y, m, d] = String(date).split("-").map(Number);
+  const [h, mi] = String(time).split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, h, mi);
+  const p = tzParts(guess, timeZone);
+  const [py, pm, pd] = p.date.split("-").map(Number);
+  const offset = Date.UTC(py, pm - 1, pd, p.hour, p.minute) - guess;
+  return new Date(guess - offset);
+}
+export const callLabel = call => `${Number(call.date.slice(8, 10))}-${MONTHS[Number(call.date.slice(5, 7)) - 1]} ${call.time}`;
+const callActive = c => c.scheduled_call && !c.scheduled_call.done && c.status !== "resolved";
+
 // 9-dic: un caso que sigue en "Nuevo" (nadie lo ha tomado) más de 10 minutos genera alerta; se repite cada 30 min.
 export const UNATTENDED_MINUTES = 10;
 export const UNATTENDED_REPEAT_MINUTES = 30;
@@ -179,6 +200,51 @@ export class CustomerService {
     return n;
   }
 
+  // Llamada agendada (9-dic): fecha AAAA-MM-DD y hora HH:MM de CDMX. Reemplaza la anterior si había otra.
+  scheduleCall(caseId, { date, time, note = "", by = null, now = new Date() } = {}) {
+    const c = this.store.get(caseId);
+    if (!c) throw new Error("Caso no encontrado");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) || !/^\d{1,2}:\d{2}$/.test(String(time || ""))) throw new Error("Indica la fecha y hora de la llamada");
+    const hhmm = String(time).padStart(5, "0");
+    const when = localDateTimeToUtc(date, hhmm);
+    if (Number.isNaN(when.getTime())) throw new Error("Indica la fecha y hora de la llamada");
+    if (when.getTime() < now.getTime() - 60_000) throw new Error("Esa fecha y hora ya pasó");
+    const call = { date, time: hhmm, at: when.toISOString(), note: String(note || "").trim().slice(0, 300) || null, by: by?.name || by?.username || null, by_username: by?.username || null, scheduled_at: now.toISOString(), morning_alerted: false, due_alerted: false, done: false };
+    return this.store.runAs(by, () => this.store.update(caseId, { scheduled_call: call, call_history: [...(c.call_history || []), call].slice(-20) }, "case.call_scheduled", { note: `${callLabel(call)}${call.note ? ` · ${call.note}` : ""}` }));
+  }
+
+  completeCall(caseId, { note = "", by = null } = {}) {
+    const c = this.store.get(caseId);
+    if (!c?.scheduled_call || c.scheduled_call.done) throw new Error("Este caso no tiene una llamada agendada");
+    const done = { ...c.scheduled_call, done: true, done_at: new Date().toISOString(), done_by: by?.name || by?.username || null, done_note: String(note || "").trim() || null };
+    return this.store.runAs(by, () => this.store.update(caseId, { scheduled_call: done }, "case.call_done", { note: `${callLabel(done)}${done.done_note ? ` · ${done.done_note}` : ""}` }));
+  }
+
+  // Avisos de llamadas agendadas: ese día a las 9:00 (si se agendó antes de esa hora) y a la hora de la llamada.
+  async checkScheduledCalls(now = new Date()) {
+    const nowMs = now.getTime();
+    const today = tzParts(nowMs);
+    let n = 0;
+    for (const c of this.store.list()) {
+      if (!callActive(c)) continue;
+      const call = c.scheduled_call;
+      const callMs = Date.parse(call.at);
+      const morningMs = localDateTimeToUtc(call.date, `${String(CALL_MORNING_HOUR).padStart(2, "0")}:00`).getTime();
+      const to = c.assignee?.username && !c.assignee.external ? [c.assignee.username] : this.agents().map(a => a.username);
+      const who = c.customer?.nombre || "un cliente";
+      if (!call.due_alerted && nowMs >= callMs) {
+        await this.notify(c, "Es hora de la llamada agendada", `Llamada con ${who} a las ${call.time}${call.note ? ` · ${call.note}` : ""}`, to);
+        this.store.update(c.case_id, { scheduled_call: { ...call, due_alerted: true, morning_alerted: true } }, "case.call_alert", { kind: "due" });
+        n++;
+      } else if (!call.morning_alerted && today.date === call.date && nowMs >= morningMs && nowMs < callMs && Date.parse(call.scheduled_at) < morningMs) {
+        await this.notify(c, "Hoy tienes una llamada agendada", `Con ${who} a las ${call.time}${call.note ? ` · ${call.note}` : ""}`, to);
+        this.store.update(c.case_id, { scheduled_call: { ...call, morning_alerted: true } }, "case.call_alert", { kind: "morning" });
+        n++;
+      }
+    }
+    return n;
+  }
+
   // Alertas de casos sin atender (9-dic): al responsable y a Supervisión; sin responsable, a todo Atención y a
   // Supervisión. Solo en horario de atención.
   async checkUnattended(nowMs = Date.now()) {
@@ -210,7 +276,7 @@ export class CustomerService {
   }
 
   start(intervalMs = 60_000) {
-    const timer = setInterval(() => void this.tick().then(() => this.checkUnattended()).catch(e => this.logger.error?.("Atención a Clientes:", e?.message || e)), intervalMs);
+    const timer = setInterval(() => void this.tick().then(() => this.checkUnattended()).then(() => this.checkScheduledCalls()).catch(e => this.logger.error?.("Atención a Clientes:", e?.message || e)), intervalMs);
     timer.unref?.();
     return () => clearInterval(timer);
   }
