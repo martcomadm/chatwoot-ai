@@ -1,4 +1,5 @@
 import { TEAM_NOTE_MAX, teamNoteContent, toConversationItems } from "./conversation-items.js";
+import { returnCaseToMia, moveCaseToArea, closeDeadCase } from "./customer-service/case-actions.js";
 import { interveneConversation, releaseConversation, omitConversation, unomitConversation } from "./mia-intervention.js";
 import { closeSaleInService, returnSaleToMia } from "./customer-service/service-sale.js";
 import { extractContactPhone } from "./sale-factory.js";
@@ -639,7 +640,8 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
     const sale = c.sale_id ? saleStore.get(c.sale_id) : null;
     const chatwootLink = (hasArea(req.opsUser, "atencion") || hasArea(req.opsUser, "supervision")) && c.conversation_id ? chatwootConversationUrl({ conversation_id: c.conversation_id }) : null;
     const service = sale?.service?.open ? { reason: sale.service.reason, from_area: sale.service.from_area, from_queue: sale.service.from_queue, queue: sale.queue, queue_label: QUEUE_LABELS[sale.queue] || sale.queue, targets: Object.entries(RETURN_TARGETS).map(([key, t]) => ({ key, label: t.label, origin: key === sale.queue })) } : null;
-    res.json({ case: caseView(c), service, links: { chatwoot: chatwootLink, sale: sale && canSeeSale(req.opsUser, sale) ? sale.sale_id : null }, can: { work: canWorkCase(req.opsUser, c), assign: hasArea(req.opsUser, "supervision"), return: Boolean(service) && canWorkCase(req.opsUser, c) } });
+    const liveSale = sale || (c.conversation_id ? saleStore.findByConversationId?.(c.conversation_id) : null);
+    res.json({ case: caseView(c), service, move_targets: MOVE_TARGETS, links: { chatwoot: chatwootLink, sale: sale && canSeeSale(req.opsUser, sale) ? sale.sale_id : null }, can: { work: canWorkCase(req.opsUser, c), assign: hasArea(req.opsUser, "supervision"), return: Boolean(service) && canWorkCase(req.opsUser, c), move: canWorkCase(req.opsUser, c) && Boolean(c.conversation_id) && (!liveSale || liveSale.status === "cancelled") } });
   });
   router.get("/operations/api/cases/:id/conversation", async (req, res) => {
     const c = visibleCase(req, res);
@@ -690,6 +692,36 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
     if (!canWorkCase(req.opsUser, c)) return res.status(403).json({ error: "Este caso no es tuyo", code: "forbidden" });
     try { res.json({ ok: true, case: caseView(await returnSaleToMia({ customerService, memories, chatwoot, c, user: req.opsUser, miaAgentId: config?.chatwoot?.agentId || null, note: req.body?.note })) }); }
     catch (error) { fail(res, error); }
+  });
+
+  // 9-dic: regresar el chat a Mia (con motivo), pasar a un área si salió venta y cerrar casos muertos.
+  const caseDeps = () => ({ customerService, memories, chatwoot, workflow, saleStore, inspectorEvents, miaAgentId: config?.chatwoot?.agentId || null });
+  router.post("/operations/api/cases/:id/return-chat-mia", async (req, res) => {
+    const c = visibleCase(req, res);
+    if (!c) return;
+    if (!canWorkCase(req.opsUser, c)) return res.status(403).json({ error: "Este caso no es tuyo", code: "forbidden" });
+    try { res.json({ ok: true, case: caseView(await returnCaseToMia(caseDeps(), { c, user: req.opsUser, note: req.body?.note })) }); }
+    catch (error) { fail(res, error); }
+  });
+  router.post("/operations/api/cases/:id/move-area", async (req, res) => {
+    const c = visibleCase(req, res);
+    if (!c) return;
+    if (!canWorkCase(req.opsUser, c)) return res.status(403).json({ error: "Este caso no es tuyo", code: "forbidden" });
+    try {
+      const result = await moveCaseToArea(caseDeps(), { c, user: req.opsUser, target: String(req.body?.target || ""), plan: String(req.body?.plan || ""), reason: req.body?.reason, first_payment_date: req.body?.first_payment_date || null });
+      try { audit?.record?.("case.move_area", actorOf(req.opsUser), { case_id: c.case_id, sale_id: result.sale.sale_id, queue: result.sale.queue }); } catch {}
+      res.json({ ok: true, case: caseView(result.case), sale: saleView(result.sale, alertHours()) });
+    } catch (error) { fail(res, error); }
+  });
+  router.post("/operations/api/cases/:id/close-dead", async (req, res) => {
+    const c = visibleCase(req, res);
+    if (!c) return;
+    if (!canWorkCase(req.opsUser, c)) return res.status(403).json({ error: "Este caso no es tuyo", code: "forbidden" });
+    try {
+      const closed = await closeDeadCase(caseDeps(), { c, user: req.opsUser, reason: req.body?.reason });
+      try { audit?.record?.("case.close_dead", actorOf(req.opsUser), { case_id: c.case_id }); } catch {}
+      res.json({ ok: true, case: caseView(closed) });
+    } catch (error) { fail(res, error); }
   });
 
   // Atención a Clientes regresa el expediente: a la misma área (ya se solucionó) o a otra que deba revisarlo.

@@ -2228,15 +2228,18 @@ async function openCase(id) {
     // Si un área mandó el expediente, se cierra regresándolo (a esa área o a otra).
     // Atención cerró la venta y se queda con el cliente: Mia ya no sigue el proceso de venta (28-oct).
     if (c.conversation_id && !c.service_sale?.active) buttons.push(`<button class="btn small primary" data-case-act="close_sale">Venta cerrada por Atención</button>`);
-    if (c.service_sale?.active) buttons.push(`<button class="btn small" data-case-act="return_mia">Regresar a Mia</button>`);
+    // 9-dic: regresar el chat a Mia (con motivo), pasar a un área si salió venta, cerrar caso muerto.
+    if (c.conversation_id) buttons.push(`<button class="btn small" data-case-act="return_chat_mia">Regresar chat a Mia</button>`);
+    if (result.can.move) buttons.push(`<button class="btn small primary" data-case-act="move_area">Pasar a área (venta)</button>`);
     if (result.can.return) buttons.push(`<button class="btn small primary" data-case-act="return">Regresar expediente</button>`);
     else buttons.push(`<button class="btn small" data-case-act="resolved">Marcar como atendido</button>`);
   }
+  if (result.can.work && c.status !== "resolved") buttons.push(`<button class="btn small danger" data-case-act="close_dead">Cerrar caso muerto</button>`);
   if (result.can.work && c.status === "resolved") buttons.push(`<button class="btn small" data-case-act="in_progress">Reabrir</button>`);
   if (result.can.assign && c.status !== "resolved") buttons.push(`<button class="btn small" data-case-act="assign">Reasignar a…</button>`);
   const history = [...(c.events || [])].reverse().map(e => {
     const d = e.details || {};
-    const what = { "case.created": "Caso creado", "case.assigned": d.by_rotation ? `Asignado por rotación a ${d.to_name}` : `Asignado a ${d.to_name}`, "case.unassigned": "Sin responsable disponible", "case.in_progress": "Atendiendo", "case.following": "En seguimiento", "case.resolved": "Atendido", "case.new": "Reabierto", "case.note": "Nuevo motivo", "case.linked_sale": "Ligado al expediente", "case.sale_closed": "Venta cerrada por Atención a Clientes", "case.sale_returned": "Regresado a Mia" }[e.type] || e.type;
+    const what = { "case.created": "Caso creado", "case.assigned": d.by_rotation ? `Asignado por rotación a ${d.to_name}` : `Asignado a ${d.to_name}`, "case.unassigned": "Sin responsable disponible", "case.in_progress": "Atendiendo", "case.following": "En seguimiento", "case.resolved": "Atendido", "case.new": "Reabierto", "case.note": "Nuevo motivo", "case.linked_sale": "Ligado al expediente", "case.sale_closed": "Venta cerrada por Atención a Clientes", "case.sale_returned": "Regresado a Mia", "case.unattended_alert": `Alerta: ${d.minutes ?? ""} min sin atender` }[e.type] || e.type;
     return `<li class="${e.actor ? "person" : ""}"><div><div class="what">${esc(what)}</div>${d.note ? `<div>${esc(d.note)}</div>` : ""}${e.type === "case.assigned" && d.chatwoot === false ? `<div class="muted">No se asignó en Chatwoot (falta su ID de Chatwoot en Admin)</div>` : ""}<div class="meta">${esc(actorName(e.actor))}, ${esc(dateTime(e.at))}</div></div></li>`;
   }).join("");
   const html = `
@@ -2296,6 +2299,25 @@ async function caseAction(action) {
   if (action === "close_sale") {
     const data = await ask({ title: "Venta cerrada por Atención", text: "El cliente se queda contigo: Mia ya no le contestará ni seguirá el proceso de venta en esta conversación.", fields: [{ name: "plan", label: "Plan", type: "select", options: [["plan_1", "Plan 1"], ["plan_2", "Plan 2"], ["", "Otro / sin definir"]], value: c.customer?.plan || "plan_1" }, { name: "note", label: "Nota (opcional)", type: "textarea", placeholder: "Ej. cerró por llamada, manda documentos mañana" }], confirm: "Cerrar venta", area: "atencion" });
     if (data) done = await post("close-sale", { plan: data.plan, note: data.note }, "Venta cerrada: el cliente se queda con Atención");
+  }
+  if (action === "return_chat_mia") {
+    const data = await ask({ title: "Regresar chat a Mia", text: "Mia vuelve a atender esta conversación con el proceso normal: se le asigna en Chatwoot, se quitan las etiquetas que la callan y el caso se cierra. Al cliente no le llega ningún mensaje.", fields: [{ name: "note", label: "¿Por qué regresa con Mia?", type: "textarea", required: true, placeholder: "Ej. ya resolví su duda de pago; quiere seguir con la venta" }], confirm: "Regresar a Mia", area: "atencion" });
+    if (data) done = await post("return-chat-mia", { note: data.note }, "Chat regresado a Mia");
+  }
+  if (action === "move_area") {
+    const targets = Object.entries(state.caseData?.move_targets || { capture: "Captura", validation: "Validación", validity: "Vigencia", payment: "Cobranza", clients: "Clientes" });
+    const data = await ask({ title: "Pasar a área (venta)", text: "Se abre el expediente del cliente en el área que elijas; las etapas anteriores quedan marcadas como hechas. Salvo Clientes, el chat regresa a Mia para que siga el trámite (documentos, vigencia, pago). El caso se cierra. <strong>Al cliente no le llega ningún mensaje.</strong>", fields: [
+      { name: "target", label: "Área", type: "select", required: true, value: "capture", options: targets, help: "Captura: aceptó y falta darlo de alta. Cobranza: ya tiene alta vigente o ya pagó. Clientes: ya es cliente y solo falta su seguimiento de pago." },
+      { name: "plan", label: "Plan", type: "select", required: true, value: c.customer?.plan === "plan_2" ? "plan_2" : "plan_1", options: [["plan_1", "Plan 1 · $1,100 mensuales"], ["plan_2", "Plan 2 · $1,500 mensuales"]] },
+      { name: "first_payment_date", label: "Fecha de su primer pago (solo para Clientes)", type: "date" },
+      { name: "reason", label: "Motivo", type: "textarea", required: true, placeholder: "Ej. aceptó por llamada, manda documentos hoy" },
+    ], confirm: "Pasar a área", area: "atencion" });
+    if (data && data.target === "clients" && !data.first_payment_date) { toast("Para pasarlo a Clientes indica la fecha de su primer pago", "bad"); return; }
+    if (data) done = await post("move-area", data, "Expediente abierto en el área elegida");
+  }
+  if (action === "close_dead") {
+    const data = await ask({ title: "Cerrar caso muerto", text: "Se cierra el caso sin venta. Si el cliente tiene un expediente en trámite, se cancela, y Mia ya no le contesta ni le manda seguimientos (queda en Omitidos de Chats de Mia). Los clientes ya completados no se cancelan.", fields: [{ name: "reason", label: "Motivo", type: "textarea", required: true, placeholder: "Ej. no contesta desde hace 2 semanas / ya no le interesa / número equivocado" }], confirm: "Cerrar caso", danger: true, area: "atencion" });
+    if (data) done = await post("close-dead", { reason: data.reason }, "Caso cerrado sin venta");
   }
   if (action === "return_mia") {
     const data = await ask({ title: "Regresar a Mia", text: "Mia volverá a atender esta conversación con el proceso normal de venta.", fields: [{ name: "note", label: "¿Por qué regresa con Mia?", type: "textarea", required: true }], confirm: "Regresar a Mia", area: "atencion" });
