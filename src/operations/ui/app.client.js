@@ -1858,11 +1858,13 @@ async function miaChatAction(action) {
     const targets = Object.entries(state.me.move_targets || { capture: "Captura", validation: "Validación", validity: "Vigencia", payment: "Cobranza" });
     const plan = /plan\s*2/i.test(String(c.plan || c.plan_label || "")) ? "plan_2" : "plan_1";
     const data = await ask({ title: "Pasar a área", text: "Se abre el expediente de este cliente y queda en la cola del área que elijas. Úsalo cuando el cliente ya aceptó (o ya pagó) y Mia no lo detectó. Las etapas anteriores quedan marcadas como hechas. <strong>Al cliente no le llega ningún mensaje</strong>; en el chat queda una nota interna con tu nombre y el motivo.", fields: [
-      { name: "target", label: "Área", type: "select", required: true, value: "capture", options: targets, help: "Captura: aceptó y falta darlo de alta. Cobranza: ya tiene alta vigente o ya pagó." },
+      { name: "target", label: "Área", type: "select", required: true, value: "capture", options: targets, help: "Captura: aceptó y falta darlo de alta. Cobranza: ya tiene alta vigente o ya pagó. Clientes: ya es cliente (pagó y está vigente) y solo falta su seguimiento de pago mensual." },
       { name: "plan", label: "Plan", type: "select", required: true, value: plan, options: [["plan_1", "Plan 1 · $1,100 mensuales"], ["plan_2", "Plan 2 · $1,500 mensuales"]] },
+      { name: "first_payment_date", label: "Fecha de su primer pago (solo para Clientes)", type: "date", help: "Su día de pago mensual será ese mismo día de cada mes." },
       { name: "reason", label: "Motivo", type: "textarea", required: true, placeholder: "Ej. Aceptó por llamada el 6-dic y ya pagó por transferencia." },
     ], confirm: "Pasar a área", area: "chats" });
     if (!data) return;
+    if (data.target === "clients" && !data.first_payment_date) { toast("Para pasarlo a Clientes indica la fecha de su primer pago", "bad"); return; }
     done = await run(() => api(`/operations/api/mia-chats/${id}/open-sale`, { method: "POST", body: data }), "Expediente abierto en el área elegida");
     if (done?.sale) { const local = (state.miaChats || []).find(item => item.id === id); if (local) local.sale_id = done.sale.sale_id; }
   }

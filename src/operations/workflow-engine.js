@@ -89,8 +89,9 @@ export class SaleWorkflowEngine {
 
   // 7-dic (#12582): desde Chats de Mia una persona abre el expediente de un cliente que Mia no detectó (aceptó o
   // pagó por llamada) y lo deja en el área que le toca. Las etapas anteriores quedan marcadas como hechas a mano.
-  openManualSale(input, { target = "capture", reason = "", by = null } = {}) {
-    const dest = RETURN_TARGETS[target];
+  openManualSale(input, { target = "capture", reason = "", by = null, billing = null } = {}) {
+    // 9-dic: a Clientes = cliente ya completado (pagó y está vigente); se guarda su cobro mensual.
+    const dest = target === "clients" ? { status: SALE_STATUSES.COMPLETED, queue: "completed", label: "Clientes" } : RETURN_TARGETS[target];
     if (!dest) throw new Error("Área destino inválida");
     const why = String(reason || "").trim();
     if (!why) throw new Error("Se requiere indicar el motivo");
@@ -101,8 +102,14 @@ export class SaleWorkflowEngine {
     const note = `Pasado a mano desde Chats de Mia${by ? ` por ${by}` : ""}: ${why}`;
     const patch = { status: dest.status, queue: dest.queue };
     if (target !== "capture") patch.capture = { ...sale.capture, started_at: at, completed_at: at, notes: note };
-    if (["validity", "payment"].includes(target)) patch.validation = { ...sale.validation, datos: true, alta: true, documentos: true, revision_final: true, approved: true, approved_at: at, notes: note };
-    if (target === "payment") patch.validity = { ...sale.validity, confirmed: true, confirmed_at: at, confirmed_by: by, notes: note, delivered_to_customer: true };
+    if (["validity", "payment", "clients"].includes(target)) patch.validation = { ...sale.validation, datos: true, alta: true, documentos: true, revision_final: true, approved: true, approved_at: at, notes: note };
+    if (["payment", "clients"].includes(target)) patch.validity = { ...sale.validity, confirmed: true, confirmed_at: at, confirmed_by: by, notes: note, delivered_to_customer: true };
+    if (target === "clients") {
+      if (!billing?.next_due) throw new Error("Falta la fecha de su primer pago");
+      patch.payment = { ...sale.payment, received: true, validated: true, validated_at: at, validated_by: by, notes: note };
+      patch.completed_at = at;
+      patch.billing = billing;
+    }
     return this.store.update(sale.sale_id, patch, "sale.opened_manually", { target, to_queue: dest.queue, reason: why, by });
   }
 

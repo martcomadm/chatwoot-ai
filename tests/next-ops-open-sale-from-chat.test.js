@@ -79,7 +79,7 @@ test("pide motivo, plan válido y destino válido; no abre un segundo expediente
 test("quién puede: Captura, Atención a Clientes, Supervisión y Admin; no Observador ni Calidad", () => {
   for (const areas of [["captura"], ["atencion"], ["supervision"], ["admin"]]) assert.equal(canMoveMiaChat({ areas }), true, areas.join());
   for (const areas of [["observador"], ["calidad"], ["chats_mia"], ["cobranza"]]) assert.equal(canMoveMiaChat({ areas }), false, areas.join());
-  assert.deepEqual(Object.keys(MOVE_TARGETS), ["capture", "validation", "validity", "payment"]);
+  assert.deepEqual(Object.keys(MOVE_TARGETS), ["capture", "validation", "validity", "payment", "clients"]);
 });
 
 test("Cobranza registra el pago de quien ya pagó sin solicitarle el pago otra vez", async () => {
@@ -93,4 +93,41 @@ test("Cobranza registra el pago de quien ya pagó sin solicitarle el pago otra v
   // La pantalla ofrece "Registrar pago" junto a "Solicitar pago".
   const ui = fs.readFileSync(new URL("../src/operations/ui/app.client.js", import.meta.url), "utf8");
   assert.match(ui, /sale\.status === "validity_confirmed"\) \{[^}]*payment-receive/);
+});
+
+// 9-dic: "Pasar a área" también a Clientes: el cliente ya está completo (ya pagó, vigente) y se le da
+// seguimiento de cobro mensual. Se pide la fecha de su primer pago; el responsable es quien lo pasa (si es de
+// Captura o Clientes) y la conversación se le asigna en Chatwoot.
+test("pasar a Clientes: queda completado con su cobro mensual y responsable", async () => {
+  const { deps, mems, notes } = setup();
+  const assigned = [];
+  deps.chatwoot.assignConversation = async (id, agent) => { assigned.push([id, agent]); };
+  const now = new Date("2026-12-09T16:00:00Z");
+  const sale = await openSaleFromChat(deps, { conversationId: 501, target: "clients", plan: "plan_2", reason: "Cliente de hace meses, ya paga cada mes", first_payment_date: "2026-10-15", user: { ...user, chatwoot_agent_id: 61 }, now });
+  assert.equal(MOVE_TARGETS.clients, "Clientes");
+  assert.equal(sale.queue, "completed");
+  assert.equal(sale.status, "completed");
+  assert.equal(sale.payment.validated, true);
+  assert.equal(sale.billing.due_day, 15);
+  assert.equal(sale.billing.first_payment_date, "2026-10-15");
+  assert.equal(sale.billing.next_due, "2026-12-15");
+  assert.equal(sale.billing.assignee.username, "ana");
+  assert.deepEqual(assigned, [[501, 61]]);
+  assert.equal(mems.get(501).operations.payment_validated, true);
+  assert.match(notes.at(-1).text, /Clientes/);
+});
+
+test("pasar a Clientes sin fecha de primer pago no se puede; quien no es de Captura/Clientes no queda de responsable", async () => {
+  const { deps } = setup();
+  await assert.rejects(openSaleFromChat(deps, { conversationId: 501, target: "clients", plan: "plan_1", reason: "ya paga", user }), /fecha de (?:su )?primer pago/i);
+  const sale = await openSaleFromChat(deps, { conversationId: 501, target: "clients", plan: "plan_1", reason: "ya paga", first_payment_date: "2026-12-01", user: { username: "luis", name: "Luis", areas: ["atencion"] }, now: new Date("2026-12-09T16:00:00Z") });
+  assert.equal(sale.billing.assignee, null);
+  assert.equal(sale.billing.next_due, "2027-01-01");
+});
+
+test("el diálogo de Pasar a área pide la fecha de primer pago para Clientes", () => {
+  const ui = fs.readFileSync(new URL("../src/operations/ui/app.client.js", import.meta.url), "utf8");
+  assert.match(ui, /name: "first_payment_date", label: "Fecha de su primer pago \(solo para Clientes\)", type: "date"/);
+  const router = fs.readFileSync(new URL("../src/operations/operations-router.js", import.meta.url), "utf8");
+  assert.match(router, /first_payment_date: req\.body\?\.first_payment_date/);
 });

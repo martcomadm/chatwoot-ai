@@ -361,7 +361,7 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
   router.post("/operations/api/mia-chats/:id/open-sale", async (req, res) => {
     if (!chatAllowed(req.opsUser, req.params.id, canMoveMiaChat)) return res.status(403).json({ error: "Solo Captura, Atención a Clientes, Supervisión o Admin pueden pasar un chat a un área", code: "forbidden" });
     try {
-      const sale = await openSaleFromChat({ workflow, saleStore, memories, chatwoot, inspectorEvents }, { conversationId: req.params.id, target: String(req.body?.target || ""), plan: String(req.body?.plan || ""), reason: req.body?.reason, user: req.opsUser });
+      const sale = await openSaleFromChat({ workflow, saleStore, memories, chatwoot, inspectorEvents }, { conversationId: req.params.id, target: String(req.body?.target || ""), plan: String(req.body?.plan || ""), reason: req.body?.reason, first_payment_date: req.body?.first_payment_date || null, user: req.opsUser });
       try { audit?.record?.("mia_chat.open_sale", actorOf(req.opsUser), { conversation_id: Number(req.params.id), sale_id: sale.sale_id, queue: sale.queue }); } catch {}
       res.json({ ok: true, sale: saleView(sale, alertHours()) });
     } catch (error) { fail(res, error); }
