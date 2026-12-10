@@ -156,7 +156,11 @@ export function fitLength(reply = "", max = 850) {
 
 // Algunos clientes escriben con puntos en vez de espacios; sin esto ninguna regla los entiende.
 export function undotted(text = "") {
-  const value = String(text || "");
+  let value = String(text || "");
+  // 10-dic (#13009): "Lo.  Q.  Pasa.  Q.   Ya.  Estoy.  Pensionado": un punto después de casi cada palabra.
+  const words = value.split(/\s+/).filter(Boolean);
+  const wordDots = words.filter(w => /^[\p{L}\d]+\.$/u.test(w)).length;
+  if (words.length >= 4 && wordDots >= 3 && wordDots / words.length >= 0.7) value = value.replace(/([\p{L}\d])\.(?=\s)/gu, "$1").replace(/\s{2,}/g, " ");
   const dotted = (value.match(/[\p{L}\d]\.[\p{L}\d]/gu) || []).length;
   const spaces = (value.match(/ /g) || []).length;
   if (dotted < 3 || spaces >= dotted) return value;

@@ -25,7 +25,8 @@ export function specializedAdviceHandoff(text="", memory={}){
 
   // Pensión por invalidez y unificación de números de seguridad social: los revisa una persona
   // (casos reales 24 y 25-oct: recibieron tres veces la respuesta de cirugías o solo los precios).
-  const disabilityPension=/\b(?:pension\w*|pensionarme)\b.{0,25}\b(?:invalidez|incapacidad permanente)\b|\binvalidez\b/.test(v)
+  // 10-dic (#13077): "mi pensión del seguro social por discapacidad".
+  const disabilityPension=/\b(?:pension\w*|pensionarme)\b.{0,40}\b(?:invalidez|incapacidad permanente|discapacidad)\b|\binvalidez\b/.test(v)
     // "No tengo ni 300 semanas, ya no puedo trabajar, traigo prótesis en la cadera" (caso real 27-oct).
     || /\b(?:ya no puedo|no puedo) trabajar\b/.test(v) && /\b(?:semanas|pension\w*|solucion)\b/.test(v);
   // "Ocupo asesoría: ¿me conviene Modalidad 40, Modalidad 10 o pensionarme ya?" (caso real 26-oct).

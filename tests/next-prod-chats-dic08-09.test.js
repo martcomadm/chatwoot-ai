@@ -30,7 +30,8 @@ test("'pedí apoyo por desempleo y bajaron mis semanas, ¿cómo las recupero?' �
   const t = "una pregunta..yo tenia mas semanas .pero pedí apoyo por desempleo y bajaron ...como puedo hacer para recuperar las?\nahoro solo tengo 150";
   const d = detectDirectRequest(fixCommonTypos(t), {});
   assert.equal(d?.answerKey, "unemployment_withdrawal");
-  assert.match(directAnswerText(d), /se descuentan semanas/);
+  // 10-dic: pregunta cómo recuperarlas → regla del equipo (devolver lo recibido, trámite en el IMSS).
+  assert.match(directAnswerText(d), /devuelves la cantidad completa/);
 });
 
 test("¿en cuánto tiempo se agrega un beneficiario? ya no recibe el tiempo del alta (#13014)", () => {
