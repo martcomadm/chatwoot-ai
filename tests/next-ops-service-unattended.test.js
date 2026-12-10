@@ -11,7 +11,7 @@ function setup(people = [{ username: "ana", name: "Ana", active: true, areas: ["
   const store = new CaseStore(path.join(dir, "cases.json"));
   const users = { list: () => [...people, { username: "sofi", name: "Sofi", active: true, areas: ["supervision"] }] };
   const notices = [];
-  const service = new CustomerService({ store, users, chatwoot: { async assignConversation() {} }, notifier: { async notify(n) { notices.push(n); } }, autoCases: false });
+  const service = new CustomerService({ store, users, chatwoot: { async assignConversation() {} }, notifier: { async notify(n) { notices.push(n); } }, autoCases: false, unattendedAlerts: true });
   return { store, service, notices };
 }
 const MIN = 60 * 1000;
@@ -59,4 +59,14 @@ test("lista: sin atender, más antiguos y filtro por persona asignada", () => {
   assert.match(ui, /data-case-sort/);
   assert.match(ui, /\["oldest", "Más antiguos"\]/);
   assert.match(ui, /data-case-agent/);
+});
+
+test("10-dic: la alarma de casos sin atender está desactivada por defecto", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ac-off-"));
+  const notices = [];
+  const service = new CustomerService({ store: new CaseStore(path.join(dir, "cases.json")), users: { list: () => [{ username: "ana", name: "Ana", active: true, areas: ["atencion"] }] }, chatwoot: { async assignConversation() {} }, notifier: { async notify(n) { notices.push(n); } }, autoCases: false });
+  await service.openCase({ conversation_id: 805, kind: "escalated", reason: "z" });
+  notices.length = 0;
+  assert.equal(await service.checkUnattended(Date.now() + 60 * MIN), 0);
+  assert.equal(notices.length, 0);
 });

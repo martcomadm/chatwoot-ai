@@ -34,8 +34,11 @@ const clip = (t, n = 140) => { const v = String(t || "").replace(/\s+/g, " ").tr
 
 export class CustomerService {
   // autoCases (7-dic): en producción va en false: los casos solo entran con el botón "Enviar a Atención a Clientes".
-  constructor({ store, users, chatwoot = null, notifier = null, isOpen = () => true, logger = console, autoCases = true }) {
+  // 10-dic: unattendedAlerts apagado por defecto (se pidió desactivar la alarma de casos sin atender); el filtro
+  // "Sin atender +10 min" y su etiqueta siguen en la lista.
+  constructor({ store, users, chatwoot = null, notifier = null, isOpen = () => true, logger = console, autoCases = true, unattendedAlerts = false }) {
     this.autoCases = autoCases;
+    this.unattendedAlerts = unattendedAlerts;
     this.store = store;
     this.users = users;
     this.chatwoot = chatwoot;
@@ -248,7 +251,7 @@ export class CustomerService {
   // Alertas de casos sin atender (9-dic): al responsable y a Supervisión; sin responsable, a todo Atención y a
   // Supervisión. Solo en horario de atención.
   async checkUnattended(nowMs = Date.now()) {
-    if (!this.isOpen()) return 0;
+    if (!this.unattendedAlerts || !this.isOpen()) return 0;
     let n = 0;
     for (const c of this.store.list({ status: "new" })) {
       const since = Date.parse(c.assignee?.assigned_at || c.created_at || 0);
