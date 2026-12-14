@@ -1703,13 +1703,16 @@ function filteredCases() {
   const me = state.me.user.username;
   const f = state.caseFilter;
   const agent = state.caseAgent;
+  const search = String(state.filter.search || "").trim().toLowerCase();
   const items = state.cases.filter(c => f === "open" ? ["new", "in_progress", "following"].includes(c.status)
     : f === "mine" ? c.assignee?.username === me && c.status !== "resolved"
     : f === "unassigned" ? !c.assignee && c.status !== "resolved"
     : f === "unattended" ? caseUnattended(c)
     : f === "calls" ? Boolean(caseCall(c))
     : c.status === f)
-    .filter(c => agent === "all" ? true : agent === "none" ? !c.assignee : (c.assignee?.username || c.assignee?.name) === agent);
+    .filter(c => agent === "all" ? true : agent === "none" ? !c.assignee : (c.assignee?.username || c.assignee?.name) === agent)
+    // 14-dic: buscar por expediente, nombre, caso, teléfono o # de chat.
+    .filter(c => !search || [c.expediente?.sale_id, c.customer?.nombre, c.case_id, c.customer?.telefono, c.conversation_id].some(v => String(v || "").toLowerCase().includes(search)));
   const at = c => Date.parse(c.created_at || 0);
   // Llamadas agendadas: siempre de la más próxima a la más lejana.
   if (f === "calls") return items.sort((a, b) => Date.parse(caseCall(a).at) - Date.parse(caseCall(b).at));
@@ -1737,18 +1740,19 @@ async function renderCustomerService(view) {
   const agents = [...new Map(state.cases.filter(c => c.assignee).map(c => [c.assignee.username || c.assignee.name, c.assignee.name || c.assignee.username])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
   const items = filteredCases();
   const rows = items.length ? `<div class="queue-row queue-head case-row" role="row"><span>Cliente</span><span>Motivo</span><span>Estado</span><span>Responsable</span><span>Desde</span></div>` + items.map(c => `<button class="queue-row case-row" role="row" data-case="${esc(c.case_id)}" style="--area:${areaVar("atencion")}" ${state.caseId === c.case_id ? 'aria-current="true"' : ""}>
-      <span class="cell-customer"><strong>${esc(c.customer?.nombre || "Cliente sin nombre")}</strong><small class="mono">${esc(c.case_id)}</small></span>
+      <span class="cell-customer"><strong>${esc(c.customer?.nombre || "Cliente sin nombre")}</strong><small class="mono">${c.expediente?.sale_id ? `Expediente ${esc(c.expediente.sale_id)}` : '<span class="muted">Sin expediente</span>'}</small><small class="mono muted">Caso ${esc(c.case_id)}</small></span>
       <span>${esc(c.kind_label)}${c.reason ? `<span class="cell-sub">${esc(c.reason.slice(0, 70))}</span>` : ""}</span>
       <span><span class="tag ${c.status === "new" ? "warn" : c.status === "resolved" ? "ok" : ""}">${esc(CASE_STATUS_TEXT[c.status] || c.status)}</span>${caseUnattended(c) ? `<span class="tag bad">Sin atender · ${esc(sinceLabel(c.assignee?.assigned_at || c.created_at))}</span>` : ""}${caseCall(c) ? `<span class="tag ${Date.parse(caseCall(c).at) < Date.now() ? "bad" : "warn"}" title="${esc(caseCall(c).note || "Llamada agendada")}">📞 ${esc(callWhen(caseCall(c)))}</span>` : ""}${c.service_sale?.active ? `<span class="cell-sub">Venta cerrada por Atención</span>` : ""}</span>
       <span>${c.assignee ? esc(c.assignee.name) : '<span class="muted">Sin asignar</span>'}</span>
       <span>${esc(sinceLabel(c.created_at))}</span>
     </button>`).join("") : `<div class="empty"><strong>Sin casos</strong>No hay casos con este filtro.</div>`;
-  view.innerHTML = `
+  setViewHtml(view, `
     ${pageHead("atencion", "Atención a Clientes", AREA_INTRO.atencion, `<p class="muted" style="margin:0">${plural(counts.open, "caso abierto", "casos abiertos")}${counts.mine ? `, ${counts.mine} tuyos` : ""}</p>`)}
     <div class="toolbar"><div class="segmented" role="group">${[["open", `Abiertos (${counts.open})`], ["unattended", `Sin atender +10 min (${counts.unattended})`], ["calls", `Llamadas agendadas (${counts.calls})`], ["mine", `Míos (${counts.mine})`], ["unassigned", `Sin asignar (${counts.unassigned})`], ["following", "En seguimiento"], ["resolved", "Atendidos"]].map(([k, l]) => `<button data-case-filter="${k}" aria-pressed="${state.caseFilter === k}">${esc(l)}</button>`).join("")}</div>
       <select class="input" data-case-agent aria-label="Persona asignada" style="max-width:220px"><option value="all" ${state.caseAgent === "all" ? "selected" : ""}>Todas las personas</option><option value="none" ${state.caseAgent === "none" ? "selected" : ""}>Sin asignar</option>${agents.map(([key, name]) => `<option value="${esc(key)}" ${state.caseAgent === key ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>
-      <select class="input" data-case-sort aria-label="Orden" style="max-width:180px">${[["recent", "Más recientes"], ["oldest", "Más antiguos"]].map(([k, l]) => `<option value="${k}" ${state.caseSort === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-    <div class="queue" role="table" aria-label="Casos de Atención a Clientes">${rows}</div>`;
+      <select class="input" data-case-sort aria-label="Orden" style="max-width:180px">${[["recent", "Más recientes"], ["oldest", "Más antiguos"]].map(([k, l]) => `<option value="${k}" ${state.caseSort === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <input class="input" type="search" data-search placeholder="Buscar expediente, nombre, caso o teléfono" value="${esc(state.filter.search || "")}" aria-label="Buscar casos" style="max-width:280px"></div>
+    <div class="queue" role="table" aria-label="Casos de Atención a Clientes">${rows}</div>`);
 }
 
 // ── Chats de Mia (3-nov): todas las conversaciones de la IA; Captura interviene para salvar la venta ──
@@ -1764,7 +1768,7 @@ function scoreChip(score) {
 async function renderMiaChats(view) {
   view.style.setProperty("--area", areaVar("chats"));
   state.miaFilter = state.miaFilter || "risk";
-  state.miaDays = state.miaDays || 7;
+  state.miaDays = state.miaDays ?? 7;
   state.miaSort = state.miaSort || "score";
   let result;
   state.miaPage = state.miaPage || 1;
@@ -1790,11 +1794,11 @@ async function renderMiaChats(view) {
       <span>${esc(sinceLabel(c.last_at))}</span>
     </button>`).join("") : `<div class="empty"><strong>Sin chats</strong>No hay conversaciones con este filtro.</div>`;
   setViewHtml(view, `
-    ${pageHead("chats", "Chats de Mia", AREA_INTRO.chats, `<p class="muted" style="margin:0">${plural(counts.all || 0, "conversación", "conversaciones")} en ${state.miaDays} días</p>`)}
+    ${pageHead("chats", "Chats de Mia", AREA_INTRO.chats, `<p class="muted" style="margin:0">${plural(counts.all || 0, "conversación", "conversaciones")} ${String(state.filter.search || "").trim() ? "en todo el historial" : state.miaDays === 0 ? "en todo el historial" : `en ${state.miaDays} días`}</p>`)}
     <div class="toolbar">
       <div class="segmented" role="group">${MIA_FILTERS.map(([k, l]) => `<button data-mia-filter="${k}" aria-pressed="${state.miaFilter === k}">${esc(l)}${counts[k] != null ? ` (${counts[k]})` : ""}</button>`).join("")}</div>
       <div class="segmented" role="group" aria-label="Orden">${[["score", "Más probables"], ["recent", "Más recientes"]].map(([k, l]) => `<button data-mia-sort="${k}" aria-pressed="${state.miaSort === k}">${l}</button>`).join("")}</div>
-      <div class="segmented" role="group" aria-label="Periodo">${[[1, "Hoy"], [7, "7 días"], [30, "30 días"]].map(([d, l]) => `<button data-mia-days="${d}" aria-pressed="${state.miaDays === d}">${l}</button>`).join("")}</div>
+      <div class="segmented" role="group" aria-label="Periodo">${[[1, "Hoy"], [7, "7 días"], [30, "30 días"], [90, "90 días"], [0, "Todo"]].map(([d, l]) => `<button data-mia-days="${d}" aria-pressed="${state.miaDays === d}">${l}</button>`).join("")}</div>
       <input class="input" type="search" data-search placeholder="${state.me.can.mia_phones ? "Buscar nombre, #, celular o texto" : "Buscar nombre, # o texto"}" value="${esc(state.filter.search || "")}" style="max-width:260px">
     </div>
     ${pager}
@@ -2265,7 +2269,7 @@ async function openCase(id) {
   const html = `
     <div class="scrim" id="scrim" data-act="close-case"></div>
     <aside class="panel" id="panel" style="--area:${areaVar("atencion")}" role="dialog" aria-modal="false" aria-labelledby="panel-title">
-      <div class="panel-head"><div class="top"><div><h2 id="panel-title">${esc(c.customer?.nombre || "Cliente sin nombre")}</h2><div class="folio mono">${esc(c.case_id)}</div></div><button class="btn quiet" data-act="close-case" aria-label="Cerrar caso">Cerrar</button></div></div>
+      <div class="panel-head"><div class="top"><div><h2 id="panel-title">${esc(c.customer?.nombre || "Cliente sin nombre")}</h2><div class="folio mono">${c.expediente?.sale_id ? `Expediente ${esc(c.expediente.sale_id)}${c.expediente.status === "cancelled" ? " (cancelado)" : ""}` : "Sin expediente"} · Caso ${esc(c.case_id)}</div></div><button class="btn quiet" data-act="close-case" aria-label="Cerrar caso">Cerrar</button></div></div>
       <div class="panel-body">
         <section>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="tag area" style="--area:${areaVar("atencion")}">${esc(c.kind_label)}</span><span class="tag">${esc(CASE_STATUS_TEXT[c.status] || c.status)}</span>${c.service_sale?.active ? `<span class="tag ok">Venta cerrada por Atención</span>` : ""}</div>

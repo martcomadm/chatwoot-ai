@@ -1,5 +1,5 @@
 import { TEAM_NOTE_MAX, teamNoteContent, toConversationItems } from "./conversation-items.js";
-import { returnCaseToMia, moveCaseToArea, closeDeadCase } from "./customer-service/case-actions.js";
+import { returnCaseToMia, moveCaseToArea, closeDeadCase, caseExpediente } from "./customer-service/case-actions.js";
 import { interveneConversation, releaseConversation, omitConversation, unomitConversation } from "./mia-intervention.js";
 import { closeSaleInService, returnSaleToMia } from "./customer-service/service-sale.js";
 import { extractContactPhone } from "./sale-factory.js";
@@ -307,7 +307,7 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
     if (!canSeeMiaChats(req.opsUser)) return res.status(403).json({ error: "Tu usuario no tiene acceso a Chats de Mia", code: "forbidden" });
     if (!miaConsole) return res.json({ items: [], total: 0, counts: {} });
     const showPhones = canSeeMiaPhones(req.opsUser);
-    const result = miaConsole.rescueList({ search: String(req.query.q || ""), filter: String(req.query.filter || "all"), days: Number(req.query.days || 7), page: Number(req.query.page || 1), searchPhones: showPhones, sort: req.query.sort === "score" ? "score" : "recent" });
+    const result = miaConsole.rescueList({ search: String(req.query.q || ""), filter: String(req.query.filter || "all"), days: req.query.days === undefined || req.query.days === "" ? 7 : Number(req.query.days), page: Number(req.query.page || 1), searchPhones: showPhones, sort: req.query.sort === "score" ? "score" : "recent" });
     if (!showPhones) return res.json({ ...result, items: result.items.map(({ phone, ...item }) => item) });
     // Chats anteriores a que Mia guardara el celular: se busca en Chatwoot (hasta 40 por carga) y se guarda.
     // 12-nov: mientras se escribe en el buscador no se consulta Chatwoot (hacía lenta cada letra), y un chat que
@@ -615,7 +615,8 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
   // ── Atención a Clientes ─────────────────────────────────────────────────
   const caseStore = customerService?.store || null;
   const canSeeCases = user => hasArea(user, "atencion") || hasArea(user, "supervision") || (user?.areas || []).includes("observador");
-  const caseView = (c, { withEvents = true } = {}) => { const v = structuredClone(c); if (!withEvents) delete v.events; return { ...v, kind_label: CASE_KIND_LABELS[c.kind] || c.kind, status_label: CASE_STATUS_LABELS[c.status] || c.status }; };
+  // 14-dic: cada caso lleva su número de expediente (el ligado o el de su conversación).
+  const caseView = (c, { withEvents = true } = {}) => { const v = structuredClone(c); if (!withEvents) delete v.events; return { ...v, expediente: caseExpediente(c, saleStore), kind_label: CASE_KIND_LABELS[c.kind] || c.kind, status_label: CASE_STATUS_LABELS[c.status] || c.status }; };
   function visibleCase(req, res) {
     if (!caseStore) { res.status(503).json({ error: "Atención a Clientes no disponible" }); return null; }
     if (!canSeeCases(req.opsUser)) { res.status(403).json({ error: "Tu usuario no tiene acceso a Atención a Clientes", code: "forbidden" }); return null; }

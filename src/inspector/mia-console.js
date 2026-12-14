@@ -436,8 +436,10 @@ export class MiaConsole {
   // la venta, para que Captura intervenga y trate de salvarla.
   rescueList({ search = "", filter = "all", days = 7, page = 1, pageSize = 40, now = new Date(), searchPhones = false, sort = "recent" } = {}) {
     const byConv = this.eventsByConversation();
-    const since = now.getTime() - Math.max(1, Number(days) || 7) * DAY;
+    // 14-dic: days 0 = todo el historial; al buscar tampoco se limita el periodo (chats de más de 30 días).
     const q = norm(search).toLowerCase();
+    const allTime = Number(days) === 0 || q.length > 0;
+    const since = allTime ? -Infinity : now.getTime() - Math.max(1, Number(days) || 7) * DAY;
     let items = [];
     for (const memory of this.allMemories()) {
       const id = Number(memory.id);

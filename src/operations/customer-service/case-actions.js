@@ -8,6 +8,12 @@
 import { openSaleFromChat, MOVE_TARGETS } from "../manual-sale.js";
 
 const MIA_STOP_LABELS = ["validacion", "venta"];
+
+// 14-dic: número de expediente del caso: el ligado al caso o, si no tiene, el de su conversación.
+export function caseExpediente(c, saleStore) {
+  const sale = (c?.sale_id ? saleStore?.get?.(c.sale_id) : null) || (c?.conversation_id ? saleStore?.findByConversationId?.(c.conversation_id) : null);
+  return sale ? { sale_id: sale.sale_id, status: sale.status || null } : null;
+}
 const text = value => String(value || "").trim();
 const actor = user => ({ username: user?.username || null, name: user?.name || user?.username || "Atención a Clientes" });
 
