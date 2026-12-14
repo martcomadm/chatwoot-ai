@@ -815,7 +815,7 @@ const ACT_META = {
   "sup-assign": ["sup", "user", "Elegir responsable"], "sup-plan": ["sup", "tag", "Plan 1 ↔ Plan 2"], "sup-name": ["sup", "pencil"],
   "sup-return": ["sup", "swap", "Mover a otra etapa"],
   "billing-remind": ["main", "money", "Mia le manda el recordatorio"], "billing-payment": ["main", "upload", "La fecha pasa al mes siguiente"],
-  "billing-message": ["client", "pencil", "Le llega por WhatsApp desde Mia"], "billing-day": ["data", "calendar", "Día del mes en que paga"], "billing-assign": ["data", "user", "Quién de Captura lo sigue"], "billing-service": ["client", "phone", "Caso especializado que necesita llamada"], "billing-intervene": ["client", "user", "Te asigna el chat en Chatwoot para mandar plantillas"],
+  "billing-message": ["client", "pencil", "Le llega por WhatsApp desde Mia"], "billing-day": ["data", "calendar", "Día y mes del próximo pago"], "billing-assign": ["data", "user", "Quién de Captura lo sigue"], "billing-service": ["client", "phone", "Caso especializado que necesita llamada"], "billing-intervene": ["client", "user", "Te asigna el chat en Chatwoot para mandar plantillas"],
 };
 const ACT_GROUPS = [["data", "Datos del expediente"], ["client", "Con el cliente"], ["issue", "Correcciones e incidencias"], ["sup", ""]];
 function actIcon(name) { return `<svg class="act-ico" viewBox="0 0 24 24" aria-hidden="true">${ACT_ICONS[name] || ACT_ICONS.pencil}</svg>`; }
@@ -894,7 +894,7 @@ function areaActions(sale) {
     add("billing-remind", "Recordar pago", "primary");
     if (sale.conversation_id) add("billing-message", "Mandar mensaje como Mia");
     add("billing-payment", "Registrar pago del mes");
-    add("billing-day", "Cambiar día de pago");
+    add("billing-day", "Cambiar fecha de pago");
     add("billing-assign", "Cambiar responsable");
     // 9-dic: se le asigna el chat en Chatwoot para mandar plantillas desde ahí.
     if (sale.conversation_id) add("billing-intervene", "Intervenir chat (asignármelo)");
@@ -1234,8 +1234,18 @@ async function saleAction(action) {
       break;
     }
     case "billing-day": {
-      const data = await ask({ title: "Cambiar día de pago", text: "Día del mes en que el cliente paga. Si el mes es más corto (por ejemplo, 31 en febrero), se toma el último día.", fields: [{ name: "day", label: "Día del mes (1 a 31)", type: "number", required: true, value: String(sale.billing?.due_day || "") }], confirm: "Guardar", area });
-      if (data) done = await post("billing/day", { day: Number(data.day) }, "Día de pago actualizado");
+      // 14-dic: también el mes del próximo pago (desde 2 meses antes hasta 12 después del actual).
+      const b = sale.billing || {};
+      const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+      const [cy, cm] = String(b.next_due || new Date().toISOString().slice(0, 10)).split("-").map(Number);
+      const monthOptions = [];
+      for (let n = -2; n <= 12; n += 1) {
+        const index = cy * 12 + (cm - 1) + n, y = Math.floor(index / 12), m = (index % 12) + 1;
+        monthOptions.push([`${y}-${String(m).padStart(2, "0")}`, `${MONTHS[m - 1]} ${y}`]);
+      }
+      const current = `${cy}-${String(cm).padStart(2, "0")}`;
+      const data = await ask({ title: "Cambiar fecha de pago", text: `Próximo pago actual: <strong>${esc(b.next_due ? dateOnly(b.next_due + "T12:00:00") : "sin fecha")}</strong>. Elige el día y el mes del próximo pago; los siguientes meses se cobran el mismo día. Si el mes es más corto (por ejemplo, 31 en febrero), se toma el último día.`, fields: [{ name: "day", label: "Día del mes (1 a 31)", type: "number", required: true, value: String(b.due_day || "") }, { name: "month", label: "Mes del próximo pago", type: "select", required: true, value: current, options: monthOptions }], confirm: "Guardar", area });
+      if (data) done = await post("billing/day", { day: Number(data.day), month: data.month }, "Fecha de pago actualizada");
       break;
     }
     case "billing-intervene": {

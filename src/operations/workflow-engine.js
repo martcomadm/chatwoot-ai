@@ -475,8 +475,12 @@ export class SaleWorkflowEngine {
     const { billing } = this.completedForBilling(id);
     const day = Number(payload.day);
     if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error("El día de pago debe ser del 1 al 31");
-    const next = monthWithDay(billing.next_due, 0, day);
-    return this.store.update(id, { billing: { ...billing, due_day: day, next_due: next } }, "billing.day_changed", { from: billing.due_day, to: day, next_due: next, by: payload.by || null });
+    // 14-dic: también se puede mover el mes del próximo pago ("2027-03"); sin mes se queda el mes actual.
+    const month = String(payload.month ?? "").trim();
+    if (month && !/^(?:20[2-9]\d)-(?:0[1-9]|1[0-2])$/.test(month)) throw new Error("El mes del próximo pago no es válido (usa año y mes, por ejemplo 2027-03)");
+    const from = billing.next_due;
+    const next = monthWithDay(month ? `${month}-01` : billing.next_due, 0, day);
+    return this.store.update(id, { billing: { ...billing, due_day: day, next_due: next } }, "billing.day_changed", { from: billing.due_day, to: day, from_next_due: from, next_due: next, by: payload.by || null });
   }
 
   assignBilling(id, payload = {}) {
