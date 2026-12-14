@@ -9,8 +9,9 @@
 export const TEMPLATE_TEXTS = Object.freeze({
   validity: "¡Buen día!\nAgradecemos su paciencia y confianza.\nLe informo que usted ya cuenta con vigencia de manera exitosa en sistema.\n\nAyúdeme confirmando, para que le pueda hacer llegar su archivo de Vigencia de Derechos.\nPor favor, muchas gracias.",
   referral: "Si algún familiar o conocido necesita afiliación al IMSS, puedes compartirle mi contacto.\nCon gusto lo apoyamos.",
-  // 6-nov: seguimiento4 (antes seguimiento3; saludodia3 no existe en Twilio).
-  followUp24h: "¡Buen día!\n\nCon gusto le saludo el día de hoy.\nMe comunico con usted para ponernos al corriente.\n\n¿Ha tenido alguna duda o comentario sobre su servicio?\nLe recuerdo que seguimos a sus órdenes.",
+  // 14-dic: seguimiento3 otra vez. seguimiento4 ("¿alguna duda o comentario sobre su servicio?") se usó del 6-nov al
+  // 14-dic, pero habla de "su servicio" y le llegaba a prospectos que no son clientes (191 en el export del 10 al 14-dic).
+  followUp24h: "Buen día. Te escribo para saber si aún te interesa continuar con tu afiliación al IMSS.\nCon gusto puedo apoyarte a iniciar el proceso hoy mismo.",
 });
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;

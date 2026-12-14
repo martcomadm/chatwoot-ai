@@ -31,12 +31,12 @@ test("reactivación: no le escribe a chats con etiqueta de cierre o en pausa (co
     settings, miaAgentId: 53,
   });
   assert.deepEqual(await service.tick(now), { sent: 1 });
-  assert.deepEqual(sent, [[3, "seguimiento4"]]);
+  assert.deepEqual(sent, [[3, "seguimiento3"]]);
   assert.equal(mem[1].reactivation.blocked_label, "validacion");
   assert.equal(mem[2].reactivation.blocked_label, "pausar_mia");
   // Ya no se vuelve a intentar hasta que el cliente escriba de nuevo.
   assert.equal(nextReactivation(mem[1], { lastCustomerAt: ago(3), now }), null);
-  assert.equal(nextReactivation(mem[1], { lastCustomerAt: new Date(now.getTime() + 60e3).toISOString(), now: new Date(now.getTime() + 3 * 86400e3) })?.template, "seguimiento4");
+  assert.equal(nextReactivation(mem[1], { lastCustomerAt: new Date(now.getTime() + 60e3).toISOString(), now: new Date(now.getTime() + 3 * 86400e3) })?.template, "seguimiento3");
 });
 
 test("contesta la plantilla sin recordar la plática: '❓❔', '¿de dónde o qué es martcom?' (convs 11142 y 11429)", () => {

@@ -17,6 +17,8 @@ export const FACT_LOCKED_TYPES = new Set([
   "beneficiary_timing",
   // 9-dic: costos del IMSS sin afiliación.
   "imss_uninsured_cost",
+  // 14-dic: qué pasa si no paga una mensualidad.
+  "missed_payment",
   "pension_in_process",
   "pension_not_paid",
   "credit_payment", "advice_cost", "afore_withdrawal", "business_hours", "infonavit_credit_eligibility", "afore_statement", "pension_already_granted",

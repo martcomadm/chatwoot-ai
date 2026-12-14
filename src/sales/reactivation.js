@@ -1,7 +1,8 @@
 import { templateByName } from "../chatwoot/template-catalog.js";
 // Reactivación de prospectos con plantillas aprobadas (pedido 5-nov).
 // A quien no compró y dejó de escribir se le manda, fuera de la ventana de 24 h:
-//   paso 1 · día 2  → seguimiento4        ("¿ha tenido alguna duda…?"; 6-nov, antes seguimiento3)
+//   paso 1 · día 2  → seguimiento3        ("¿aún te interesa continuar con tu afiliación?"; 14-dic, del 6-nov al
+//                                          14-dic fue seguimiento4, que hablaba de "su servicio")
 //   paso 2 · día 7  → procesoafiliacion1  (lo sencillo del proceso)
 //   paso 3 · día 30 → saludodia2          (último recordatorio suave)
 // Si dijo cuándo retomaba ("en la quincena", "la próxima semana"), el paso 1 va ese día.
@@ -9,7 +10,7 @@ import { templateByName } from "../chatwoot/template-catalog.js";
 // Nunca a quien no le interesa, se equivocó, ya compró, está con una persona o pidió no recibir mensajes.
 
 export const REACTIVATION_STEPS = Object.freeze([
-  { step: 1, template: "seguimiento4", afterDays: 2 },
+  { step: 1, template: "seguimiento3", afterDays: 2 },
   { step: 2, template: "procesoafiliacion1", afterDays: 7, minGapDays: 3 },
   { step: 3, template: "saludodia2", afterDays: 30, minGapDays: 7 },
 ]);
@@ -121,9 +122,11 @@ export function nextReactivation(memory = {}, { lastCustomerAt, now = new Date()
 const YES_RE = /^(?:si+|sip|claro|ok|okay|va|vale|sale|me interesa|si me interesa|aun me interesa|todavia me interesa|si todavia|si aun|por favor|de acuerdo|bueno|adelante|hola|buen dia|buenos dias|buenas tardes|gracias)\b/;
 export function reactivationReplyDecision(memory = {}, text = "") {
   const state = memory.reactivation || {};
-  // La plantilla de 24 h del seguimiento también es seguimiento4 y no queda en memory.reactivation (9-nov).
-  const followUpTemplate = String(memory.ultima_respuesta_agente || "") === (templateByName("seguimiento4")?.text || "-");
-  const lastName = state.awaiting_reply ? state.sent?.at(-1)?.template : followUpTemplate ? "seguimiento4" : null;
+  // La plantilla de 24 h del seguimiento no queda en memory.reactivation (9-nov). Desde el 14-dic es seguimiento3;
+  // quien recibió seguimiento4 antes del cambio todavía se reconoce.
+  const lastText = String(memory.ultima_respuesta_agente || "");
+  const followUpTemplate = ["seguimiento3", "seguimiento4"].find(name => lastText === (templateByName(name)?.text || "-")) || null;
+  const lastName = state.awaiting_reply ? state.sent?.at(-1)?.template : followUpTemplate;
   if (!lastName) return null;
   const c0 = memory.sales_cycle || {};
   const plan0 = c0.selected_plan || c0.recommended_plan || (c0.explained_plans || []).at(-1) || (c0.pitched_plans || []).at(-1) || null;

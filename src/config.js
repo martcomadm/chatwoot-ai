@@ -60,7 +60,7 @@ export function loadConfig() {
     team: { offDays: process.env.TEAM_OFF_DAYS ?? "" },
     handoff: { enabled: parseBool(process.env.AUTO_HANDOFF,true), sundayAgents: parseAgents(process.env.HANDOFF_SUNDAY_AGENTS || DEFAULT_HANDOFF_AGENTS), saturdayAgents: parseAgents(process.env.HANDOFF_SATURDAY_AGENTS || DEFAULT_HANDOFF_AGENTS), weekdayAgents: parseAgents(process.env.HANDOFF_WEEKDAY_AGENTS || DEFAULT_HANDOFF_AGENTS), humanAgents: parseAgents(process.env.HUMAN_HANDOFF_AGENTS || DEFAULT_HUMAN_HANDOFF_AGENTS) },
     // Plantillas aprobadas de WhatsApp. Vacío = desactivada.
-    whatsappTemplates: { validity: process.env.TEMPLATE_VALIDITY ?? "vigencia1", referral: process.env.TEMPLATE_REFERRAL ?? "recomendacion2", followUp24h: process.env.TEMPLATE_FOLLOWUP_24H ?? "seguimiento4" },
+    whatsappTemplates: { validity: process.env.TEMPLATE_VALIDITY ?? "vigencia1", referral: process.env.TEMPLATE_REFERRAL ?? "recomendacion2", followUp24h: process.env.TEMPLATE_FOLLOWUP_24H ?? "seguimiento3" },
     webhookSecret: process.env.WEBHOOK_SECRET || "",
     inspector: { token: process.env.INSPECTOR_TOKEN || "", maxEventsPerConversation: Number(process.env.INSPECTOR_MAX_EVENTS_PER_CONVERSATION || 200), adminToken: process.env.INSPECTOR_ADMIN_TOKEN || "", testConversations: parseIds(process.env.INSPECTOR_TEST_CONVERSATIONS) },
     operations: { token: process.env.OPERATIONS_TOKEN || process.env.INSPECTOR_ADMIN_TOKEN || "", customerServiceTeamId: Number(process.env.CUSTOMER_SERVICE_TEAM_ID || 0) },
