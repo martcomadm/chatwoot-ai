@@ -27,6 +27,8 @@ const NO_MONEY_RE = [
   /\bno\s*(?:consegui|consigi|consigui|junte|pude juntar|pude conseguir|alcance)\b.{0,25}\b(?:dinero|lana|pago|deposit\w*|pagar)\b/,
 ];
 
+// 14-dic (#12827): "Si me parece bien, le comento, durante el tiempo que trabajé… el año…" explica su caso al asesor;
+// no es "se lo comento a mi familia".
 const LATER_RE = [
   // 10-nov: "Si pero por el momento no lo haré", "esperemos al lunes", "te envío mis datos el fin de semana",
   // "se los envío el jueves o más tardar el viernes" (recibieron el plan otra vez o una pregunta genérica).
@@ -61,7 +63,7 @@ const LATER_RE = [
   // ahorita ando en citas médicas".
   /\b(?:me pongo|nos ponemos) en contacto\b|\b(?:regreso|vuelvo|estoy de regreso)\b.{0,30}\b(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|noche|tarde|semana)\b|\b(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana)\b.{0,30}\b(?:regreso|vuelvo)\b|\bando en (?:citas?|consultas?|el hospital|estudios|el trabajo|chamba)\b/,
   // 27 y 28-nov (#12503, #12460): "Les informaré a mis hijos… que ellos decidan", "Deje y le comento, a ver qué me dice él".
-  /\b(?:les?|lo)\s+(?:informare|comentare|dire|platicare|compartire|preguntare|comento|platico|pregunto)\b.{0,40}\b(?:hij[oa]s?|espos[oa]|tio|tia|mama|papa|herman[oa]s?|familia|pareja|marido|el|ella|ellos)\b|\bse\s+(?:los|las|lo|la)\s+(?:compartire|comparto|paso|pasare)\b|\bque\s+(?:ellos|ellas|el|ella)\s+decidan?\b|\b(?:dej[ae]|deje)\s+y\s+(?:le|les|lo)\s+(?:comento|platico|pregunto)\b|\b(?:a\s+)?ver\s+(?:k|q|que)\s+(?:me\s+)?(?:dice|opina|dicen|opinan)\b/,
+  /\b(?:les?|lo)\s+(?:informare|comentare|dire|platicare|compartire|preguntare|comento|platico|pregunto)\b(?!\s*,)(?!.{0,40}\b(?:durante|cuando yo|me pusieron|trabaje)\b).{0,40}\b(?:hij[oa]s?|espos[oa]|tio|tia|mama|papa|herman[oa]s?|familia|pareja|marido|el|ella|ellos)\b|\bse\s+(?:los|las|lo|la)\s+(?:compartire|comparto|paso|pasare)\b|\bque\s+(?:ellos|ellas|el|ella)\s+decidan?\b|\b(?:dej[ae]|deje)\s+y\s+(?:le|les|lo)\s+(?:comento|platico|pregunto)\b|\b(?:a\s+)?ver\s+(?:k|q|que)\s+(?:me\s+)?(?:dice|opina|dicen|opinan)\b/,
   // 30-nov (#12549, #12550): "Déjeme veo y analizo todo" (con faltas), "Dejeanalizo", "Más tarde se los mando".
   /\bdej[ae]?(?:me)?\s*(?:lo\s+)?(?:veo\w*|ver|analiz\w*|analis\w*|checo|reviso|pienso|platico)\b|\bdejeanaliz|\b(?:mas tarde|al rato|en un rato|luego|despues|ahorita)\s+(?:se|te|le)\s*(?:los|las|lo|la)\s+(?:mando|envio|paso)\b/,
   // 1-dic (#12615, #12630): "Por el momento esperaré", "estaré al pendiente y yo me comunico".

@@ -16,7 +16,8 @@ const BEST_OPTION_RE = /^(?:(?:pero|pues|y|si|definitivamente|claro)[ ,]+)*(?:us
 // Respuesta afirmativa corta: "sí", "sí, por favor", "claro", "va", "adelante", "ok, sí"…
 // Incluye "muy bien", "bien", "bueno", "listo", "excelente": tras "¿iniciamos?" significan que sí.
 // "Confirmo", "Sii", "si por favor" también (caso real 19-oct: "Confirmo" no abría el trámite).
-const SHORT_AFFIRMATIVE_RE = /^(?:(?:si+|sip|claro|ok|okay|okey|oki|va|vale|sale|adelante|perfecto|de acuerdo|estoy de acuerdo|esta bien|por supuesto|dale|andale|orale|correcto|muy bien|bien|bueno|listo|excelente|genial|me parece bien|me parece perfecto|confirmo|lo confirmo|si confirmo|acepto)[ ,.!]*){1,3}(?:por favor|porfavor|porfa|x favor|gracias|hagamoslo|iniciemos|comencemos|empecemos|con mucho gusto|con muchisimo gusto)?[ .!🙏👍]*$/;
+// 14-dic (#12774): "Así es correcto." a "¿Deseas que iniciemos tu trámite?" (cinco veces) también es sí.
+const SHORT_AFFIRMATIVE_RE = /^(?:(?:si+|sip|claro|ok|okay|okey|oki|va|vale|sale|adelante|perfecto|de acuerdo|estoy de acuerdo|esta bien|por supuesto|dale|andale|orale|correcto|es correcto|asi es|exacto|exactamente|eso es|muy bien|bien|bueno|listo|excelente|genial|me parece bien|me parece perfecto|confirmo|lo confirmo|si confirmo|acepto)[ ,.!]*){1,3}(?:por favor|porfavor|porfa|x favor|gracias|hagamoslo|iniciemos|comencemos|empecemos|con mucho gusto|con muchisimo gusto)?[ .!🙏👍]*$/;
 
 // Mia preguntó explícitamente si iniciamos/comenzamos el trámite o la contratación.
 // Incluye las formas que usa la IA: "¿Deseas que inicie tu trámite con el Plan 1?",
