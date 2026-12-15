@@ -54,7 +54,7 @@ test("sin dinero: una vez se ofrece programar el alta; si contesta la fecha, ace
   assert.equal(yes.patch.sales_cycle.scheduled_start.when, "el 15");
   assert.equal(analyzeNextSale("No, mejor yo le aviso", offered).authorized, false);
   // Ya se ofreció: la siguiente vez se despide.
-  assert.match(deferralDecision({ ...ASKED, sales_cycle: { ...ASKED.sales_cycle, schedule_offered: true } }, "no tengo dinero").reply, /Cuando tengas la posibilidad/);
+  assert.match(deferralDecision({ ...ASKED, sales_cycle: { ...ASKED.sales_cycle, schedule_offered: true } }, "no tengo dinero").reply, /cuando tengas la posibilidad/);
 });
 
 test("respuestas que faltaban: AFORE en el Plan 1, pagar directo al IMSS, semanas", () => {

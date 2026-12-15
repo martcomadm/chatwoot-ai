@@ -42,7 +42,8 @@ test("respuestas: empática sin insistir, y no repite la despedida", () => {
   assert.match(offer.reply, /^Entiendo, Maria, no te preocupes\. Para iniciar hoy no pagas nada.*¿Para qué fecha te acomoda\?$/);
   assert.equal(offer.schedule_offer, true);
   const money = deferralDecision({ ...memory, sales_cycle: { ...memory.sales_cycle, schedule_offered: true } }, "ahorita no cuánto con dinero");
-  assert.equal(money.reply, "Entiendo, Maria, no te preocupes. Cuando tengas la posibilidad, escríbeme por aquí y con gusto retomamos tu trámite con el Plan 1. Aquí estaré para ayudarte.");
+  // 15-dic: tono de "lugar apartado / si prefieres pensarlo con calma" (pedido del equipo).
+  assert.equal(money.reply, "Entiendo, Maria, no te preocupes. Si quieres, te dejo tu lugar apartado para que, cuando tengas la posibilidad, tu trámite con el Plan 1 sea de los primeros en arrancar; recuerda que no pagas nada hasta que compruebes tu alta en el IMSS. Si prefieres pensarlo con calma, escríbeme por aquí cuando quieras.");
   assert.doesNotMatch(money.reply, /\$|documentos|¿/);
   const thanks = deferralDecision(memory, "A ok muchas gracias");
   assert.match(thanks.reply, /^Con gusto, Maria\. Quedo al pendiente/);

@@ -39,7 +39,7 @@ export const SLOTS = Object.freeze({
   "direct:legitimacy": { group: "Objeciones", label: "Duda de fraude / ¿es seguro?", mode: "starts", defaultText: answer("legitimacy"), required: [] },
   "direct:trust": { group: "Objeciones", label: "Desconfianza (\"¿dónde están?\", \"¿cómo confío?\")", mode: "starts", defaultText: answer("trust"), required: [] },
   "direct:drop_guarantee": { group: "Objeciones", label: "\"¿Qué seguridad tengo de que no me den de baja?\"", defaultText: answer("drop_guarantee"), required: [] },
-  "customer_deferral:later": { group: "Objeciones", label: "\"Lo pienso\" / \"le aviso\" (despedida)", mode: "full", match: /^Claro[^.]{0,30}, sin problema\. Cuando puedas, escríbeme por aquí/, defaultText: deferralDecision(PLAN1, "lo pienso y le aviso")?.reply || "", required: ["escríbeme por aquí"] },
+  "customer_deferral:later": { group: "Objeciones", label: "\"Lo pienso\" / \"le aviso\" (despedida)", mode: "full", match: /^Claro[^.]{0,30}, sin problema(?:\. Cuando puedas, escríbeme por aquí|\. Si quieres, te dejo tu lugar apartado para que, cuando decidas,)/, defaultText: deferralDecision(PLAN1, "lo pienso y le aviso")?.reply || "", required: ["escríbeme por aquí"] },
   "customer_deferral:no_money": { group: "Objeciones", label: "\"No tengo dinero\" (ofrece programar el alta)", mode: "full", match: new RegExp(SCHEDULE_OFFER_MARK.replace(/[?¿]/g, ".") + "$"), defaultText: deferralDecision(PLAN1, "no tengo dinero")?.reply || "", required: [SCHEDULE_OFFER_MARK] },
   // Dudas frecuentes
   "direct:fees": { group: "Dudas frecuentes", label: "\"¿Cobran algo aparte?\" / honorarios", defaultText: answer("fees"), required: [] },

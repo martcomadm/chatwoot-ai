@@ -79,8 +79,10 @@ test("'no pagas nada por adelantado' en ubicación, visita a oficina y 'lo piens
   assert.ok(orchestrateConversation("¿Dónde se ubican? Yo soy de Puebla", PLAN).directAnswer.includes(PAY_AFTER));
   const visit = orchestrateConversation("Me gustaría visitarlos en su empresa", PLAN).directAnswer;
   assert.ok(visit.includes(PAY_AFTER) && visit.length <= 850);
-  assert.match(deferralDecision(PLAN, "lo pienso y le aviso").reply, /para iniciar no pagas nada: tu primer pago es hasta que compruebas en el IMSS que tu alta ya está vigente/);
-  assert.match(deferralDecision({}, "lo pienso y le aviso").reply, /Aquí estaré para ayudarte/, "sin plan no se habla de pago");
+  // 15-dic: tono de "lugar apartado / si prefieres pensarlo con calma" (pedido del equipo).
+  assert.match(deferralDecision(PLAN, "lo pienso y le aviso").reply, /para iniciar no pagas nada hasta que compruebes tu alta en el IMSS/);
+  assert.match(deferralDecision({}, "lo pienso y le aviso").reply, /Si prefieres pensarlo con calma/);
+  assert.doesNotMatch(deferralDecision({}, "lo pienso y le aviso").reply, /pagas/, "sin plan no se habla de pago");
   assert.match(deferralDecision(PLAN, "lo pienso y le aviso").reply, SLOTS["customer_deferral:later"].match);
 });
 

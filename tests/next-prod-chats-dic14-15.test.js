@@ -148,3 +148,23 @@ test("'no tengo salario, solo el apoyo del gobierno' tras ofrecer programar el a
   const d2 = aiIntentDeferral(memory, "hasta que me depositen", { intencion: "pospone", intencion_confianza: 0.9 }, { teamOff });
   assert.doesNotMatch(d2.reply, /domingo|te aparto un lugar/);
 });
+
+test("tono de 'lugar apartado' y 'si prefieres pensarlo con calma' en las respuestas de posponer (pedido del equipo 15-dic)", async () => {
+  const { deferralDecision } = await import("../src/sales/customer-deferral.js");
+  const PLAN = { nombre: "Rosa Prueba", sales_cycle: { recommended_plan: "plan_1", explained_plans: ["plan_1"] } };
+  const later = deferralDecision(PLAN, "lo pienso y le aviso").reply;
+  assert.match(later, /te dejo tu lugar apartado/);
+  assert.match(later, /sea de los primeros en arrancar/);
+  assert.match(later, /no pagas nada hasta que compruebes tu alta en el IMSS/);
+  assert.match(later, /Si prefieres pensarlo con calma, escríbeme por aquí cuando quieras\.$/);
+  assert.doesNotMatch(later, /CURP|documentos/, "a quien lo va a pensar no se le piden documentos");
+  const money = deferralDecision({ ...PLAN, sales_cycle: { ...PLAN.sales_cycle, schedule_offered: true } }, "no tengo dinero").reply;
+  assert.match(money, /lugar apartado.*de los primeros en arrancar.*Si prefieres pensarlo con calma/);
+  assert.doesNotMatch(money, /CURP|documentos|\$/);
+  const offer = deferralDecision(PLAN, "no tengo dinero").reply;
+  assert.match(offer, /te aparto tu lugar/);
+  const papers = deferralDecision(PLAN, "mañana te mando mis papeles").reply;
+  assert.match(papers, /Te dejo tu lugar apartado para que tu trámite sea de los primeros en arrancar/);
+  const which = deferralDecision(PLAN, "déjame pensar qué plan me conviene y le aviso").reply;
+  assert.match(which, /te aparto tu lugar/);
+});
