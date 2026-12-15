@@ -258,10 +258,15 @@ export class MiaConsole {
 
   // Chats de prueba (no cuentan en Hoy, Calidad ni Embudo): marcados a mano en el Inspector,
   // listados en INSPECTOR_TEST_CONVERSATIONS o reiniciados alguna vez desde el LAB de Operations.
+  // 15-dic (lentitud): se recalcula solo cuando cambian los eventos o los chats marcados a mano.
   testIds(allEvents = null) {
+    const all = allEvents || this.eventIndex().all;
+    const key = `${this.inspectorEvents.version ?? "x"}:${all.length}:${[...this.manualTests].join(",")}`;
+    if (this.testIdsCache?.key === key && this.testIdsCache.all === all) return new Set(this.testIdsCache.ids);
     const ids = new Set([...this.manualTests, ...(this.config.inspector?.testConversations || []).map(Number)]);
-    for (const e of allEvents || this.eventIndex().all) if (e.type === "lab.conversation_reset") ids.add(Number(e.conversationId));
-    return ids;
+    for (const e of all) if (e.type === "lab.conversation_reset") ids.add(Number(e.conversationId));
+    this.testIdsCache = { key, all, ids };
+    return new Set(ids);
   }
 
   // 17-nov (lentitud): índice de eventos en caché del almacén (se rehace solo cuando llega un evento nuevo).
@@ -286,10 +291,36 @@ export class MiaConsole {
   }
 
   timezone() { return this.config.ai?.timezone || "America/Mexico_City"; }
-  dayKey(date) { return localClock(new Date(date), this.timezone()).date; }
+  // 15-dic (lentitud): convertir cada fecha con Intl tardaba ~13 s en "Hoy" con 240 mil eventos. El día local se
+  // guarda por hora UTC; si en esa hora cambia el día local (zonas con media hora), se calcula como antes.
+  dayKey(date) {
+    const d = new Date(date);
+    const t = d.getTime();
+    const tz = this.timezone();
+    if (!Number.isFinite(t)) return localClock(d, tz).date;
+    const hour = Math.floor(t / 3600000);
+    if (this.dayCacheTz !== tz) { this.dayCache = new Map(); this.dayCacheTz = tz; }
+    let day = this.dayCache.get(hour);
+    if (day === undefined) {
+      const first = localClock(new Date(hour * 3600000), tz).date;
+      day = first === localClock(new Date(hour * 3600000 + 3599999), tz).date ? first : null;
+      if (this.dayCache.size > 50000) this.dayCache.clear();
+      this.dayCache.set(hour, day);
+    }
+    return day ?? localClock(d, tz).date;
+  }
+
+  // 15-dic (lentitud): la lista de memorias se rehace solo cuando cambia alguna (version del almacén). Solo lectura.
+  memoryList() {
+    if (typeof this.memories.list !== "function") return [];
+    const version = this.memories.version;
+    if (version === undefined) return this.memories.list();
+    if (this.memoryCache?.version !== version) this.memoryCache = { version, list: this.memories.list() };
+    return this.memoryCache.list;
+  }
 
   allMemories({ includeTests = false } = {}) {
-    const list = typeof this.memories.list === "function" ? this.memories.list() : [];
+    const list = this.memoryList();
     if (includeTests) return list;
     const tests = this.testIds();
     return list.filter(m => !tests.has(Number(m.id)));
@@ -339,7 +370,16 @@ export class MiaConsole {
     const today = this.dayKey(now);
     const byConv = this.eventsByConversation();
     const memories = new Map(this.allMemories().map(m => [Number(m.id), m]));
-    const todayEvents = [...byConv.values()].flat().filter(e => this.dayKey(e.timestamp) === today);
+    // 15-dic (lentitud): los eventos ya vienen ordenados por hora en el índice; los de hoy y la actividad reciente se
+    // toman del final en vez de juntar y ordenar los 240 mil.
+    const sorted = this.eventIndex().all;
+    const tail = [];
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const e = sorted[i];
+      if (this.dayKey(e.timestamp) < today && tail.length >= 40) break;
+      if (byConv.has(e.conversationId)) tail.push(e);
+    }
+    const todayEvents = tail.filter(e => this.dayKey(e.timestamp) === today).reverse();
     const count = type => todayEvents.filter(e => e.type === type).length;
     const conversationsToday = new Set(todayEvents.filter(e => e.type === "ai_reply_sent").map(e => e.conversationId));
     const newToday = [...byConv.entries()].filter(([, events]) => this.dayKey(events[0]?.timestamp) === today).length;
@@ -349,6 +389,8 @@ export class MiaConsole {
     const attention = [];
     const since = now.getTime() - DAY;
     for (const [id, events] of byConv) {
+      // Todas las razones necesitan algo de las últimas 24 h.
+      if (ms(events.at(-1)?.timestamp) < since) continue;
       const recent = events.filter(e => ms(e.timestamp) >= since);
       const errors = recent.filter(e => ["ai_error", "processing_error", "followup_error", "pending_sweep_error"].includes(e.type));
       // Un chat que no se retomó deja de ser pendiente si Mia contestó después.
@@ -376,11 +418,24 @@ export class MiaConsole {
       .filter(e => Number(e.sent || 0) < (this.followUps?.offsets?.length || 3))
       .map(e => ({ id: e.conversationId, name: nameOf(e.conversationId), sent: Number(e.sent || 0), next_at: e.next_at }))
       .sort((a, b) => ms(a.next_at) - ms(b.next_at));
-    const activity = [...byConv.values()].flat()
-      .filter(e => EVENT_LABELS[e.type])
-      .sort((a, b) => ms(b.timestamp) - ms(a.timestamp))
+    // Mismo orden que antes: más recientes primero y, a la misma hora, por orden de chat y luego por orden en el chat.
+    const activity = [];
+    let cutoff = null;
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const e = sorted[i];
+      if (cutoff !== null && e.timestamp < cutoff) break;
+      if (!EVENT_LABELS[e.type] || !byConv.has(e.conversationId)) continue;
+      activity.push(e);
+      if (activity.length === 40) cutoff = e.timestamp;
+    }
+    const convOrder = new Map([...byConv.keys()].map((id, i) => [id, i]));
+    const rank = e => [convOrder.get(e.conversationId), byConv.get(e.conversationId).indexOf(e)];
+    activity.splice(0, activity.length, ...activity
+      .map(e => ({ e, r: rank(e) }))
+      .sort((a, b) => (ms(b.e.timestamp) - ms(a.e.timestamp)) || (a.r[0] - b.r[0]) || (a.r[1] - b.r[1]))
+      .map(x => x.e)
       .slice(0, 40)
-      .map(e => ({ id: e.conversationId, name: nameOf(e.conversationId), at: e.timestamp, type: e.type, label: eventLabel(e), text: e.details?.reply || e.details?.text || REASON_LABELS[e.details?.reason] || e.details?.reason || null, source: e.type === "ai_reply_sent" ? sourceLabel(e.details?.decision_source) : null }));
+      .map(e => ({ id: e.conversationId, name: nameOf(e.conversationId), at: e.timestamp, type: e.type, label: eventLabel(e), text: e.details?.reply || e.details?.text || REASON_LABELS[e.details?.reason] || e.details?.reason || null, source: e.type === "ai_reply_sent" ? sourceLabel(e.details?.decision_source) : null })));
 
     return {
       now: now.toISOString(),
@@ -735,6 +790,8 @@ export class MiaConsole {
     const sources = { ia: 0, regla: 0, respaldo: 0 };
     let replies = 0;
     for (const [id, events] of byConv) {
+      // 15-dic (lentitud): un chat sin nada en el periodo no aporta nada.
+      if (ms(events.at(-1)?.timestamp) < since) continue;
       const seen = new Set();
       for (const e of events) {
         const inRange = ms(e.timestamp) >= since;

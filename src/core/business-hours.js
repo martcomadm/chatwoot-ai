@@ -34,8 +34,15 @@ export function parseSchedule(text = DEFAULT_SCHEDULE) {
 }
 
 // Día de la semana, fecha y hora local en la zona horaria indicada.
+// 15-dic (lentitud): crear el Intl.DateTimeFormat era lo más caro; se crea uno por zona horaria y se reutiliza.
+const CLOCK_FORMATS = new Map();
+function clockFormat(timezone) {
+  let format = CLOCK_FORMATS.get(timezone);
+  if (!format) { format = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false }); CLOCK_FORMATS.set(timezone, format); }
+  return format;
+}
 export function localClock(now = new Date(), timezone = "America/Mexico_City") {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false }).formatToParts(now).map(p => [p.type, p.value]));
+  const parts = Object.fromEntries(clockFormat(timezone).formatToParts(now).map(p => [p.type, p.value]));
   return { weekday: WEEKDAYS[parts.weekday], hour: Number(parts.hour) % 24, date: `${parts.year}-${parts.month}-${parts.day}` };
 }
 

@@ -31,7 +31,8 @@ function deepMerge(base,patch){
 }
 
 export class MemoryStore {
-  constructor(filePath){this.filePath=filePath;this.data={};this.queue=Promise.resolve();this.load();}
+  // version: sube con cada cambio; el Inspector la usa para no rehacer la lista de memorias en cada consulta (15-dic).
+  constructor(filePath){this.filePath=filePath;this.data={};this.version=0;this.queue=Promise.resolve();this.pendingWrite=null;this.load();}
   load(){
     try{
       fs.mkdirSync(path.dirname(this.filePath),{recursive:true});
@@ -42,14 +43,21 @@ export class MemoryStore {
     }catch(error){console.error("Error cargando memoria:",error);this.data={};}
   }
   persistSync(){const tmp=this.filePath+".tmp";fs.writeFileSync(tmp,JSON.stringify(this.data,null,2),"utf8");fs.renameSync(tmp,this.filePath);}
+  // 15-dic (lentitud): cada mensaje hacía varias escrituras completas del archivo. Si ya hay una escritura esperando
+  // turno, se reutiliza: escribe this.data al empezar, así que incluye este cambio y quien espera sigue seguro.
   async persist(){
-    this.queue=this.queue.then(async()=>{
+    this.version+=1;
+    if(this.pendingWrite) return this.pendingWrite;
+    const write=this.queue.then(async()=>{
+      this.pendingWrite=null;
       await fs.promises.mkdir(path.dirname(this.filePath),{recursive:true});
       const tmp=this.filePath+".tmp";
       await fs.promises.writeFile(tmp,JSON.stringify(this.data,null,2),"utf8");
       await fs.promises.rename(tmp,this.filePath);
     });
-    return this.queue;
+    this.pendingWrite=write;
+    this.queue=write.catch(()=>{});
+    return write;
   }
   get(id){return deepMerge(structuredClone(EMPTY),this.data[String(id)]||{});}
   async set(id,memory){this.data[String(id)]={...deepMerge(structuredClone(EMPTY),memory),actualizado_en:new Date().toISOString()};await this.persist();return this.get(id);}

@@ -84,6 +84,31 @@ export class InspectorEventStore {
 
   touch() { this.version += 1; this.cache = null; }
 
+  appendToIndex(conversationId, event, dropped) {
+    const cache = this.cache;
+    if (!cache || !Number.isFinite(conversationId)) return false;
+    const last = cache.all.at(-1);
+    if (last && last.timestamp > event.timestamp) return false;
+    // Un chat nuevo cambia el orden de los chats en el índice: se rehace completo (pasa pocas veces).
+    if (!cache.byConversation.has(conversationId)) return false;
+    const entry = { conversationId, ...event };
+    const list = cache.byConversation.get(conversationId);
+    if (dropped) {
+      const inList = list.findIndex(e => e.id === dropped.id);
+      const inAll = cache.all.findIndex(e => e.conversationId === conversationId && e.id === dropped.id);
+      if (inList < 0 || inAll < 0) return false;
+      list.splice(inList, 1);
+      cache.all.splice(inAll, 1);
+    }
+    list.push(entry);
+    cache.byConversation.set(conversationId, list);
+    // Con la misma hora exacta, el índice rehecho deja primero los chats de número menor: se respeta ese orden.
+    let at = cache.all.length;
+    while (at > 0 && cache.all[at - 1].timestamp === entry.timestamp && cache.all[at - 1].conversationId > conversationId) at--;
+    cache.all.splice(at, 0, entry);
+    return true;
+  }
+
   // Todos los eventos (con conversationId) en orden de tiempo + agrupados por conversación. Solo lectura: se comparten
   // entre llamadas hasta el siguiente evento, así que nadie debe modificarlos.
   index() {
@@ -111,8 +136,12 @@ export class InspectorEventStore {
       details,
     });
     // Se conserva siempre el primer evento: las Estadísticas lo usan como fecha en que llegó el cliente.
-    this.data[key] = events.length > this.maxPerConversation ? [events[0], ...events.slice(-(this.maxPerConversation - 1))] : events;
-    this.touch();
+    const trimmed = events.length > this.maxPerConversation;
+    this.data[key] = trimmed ? [events[0], ...events.slice(-(this.maxPerConversation - 1))] : events;
+    // 15-dic (lentitud): rehacer el índice ordenando todos los eventos tardaba ~70 ms y pasaba con cada mensaje. El
+    // evento nuevo se agrega al final del índice ya hecho (tiene la hora más reciente).
+    if (!this.appendToIndex(Number(conversationId), events.at(-1), trimmed ? events[1] : null)) this.touch();
+    else this.version += 1;
     this.persist();
   }
 

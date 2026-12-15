@@ -13,8 +13,12 @@ const norm = v => String(v || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ
 
 export const DEFAULT_CHANGE_DATE = "2026-11-05";
 
+// 15-dic (lentitud): un formateador por zona horaria (crearlo en cada fecha tardaba ~1 s en Impacto).
+const DATE_FORMATS = new Map();
 function localDate(iso, timezone) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+  let format = DATE_FORMATS.get(timezone);
+  if (!format) { format = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }); DATE_FORMATS.set(timezone, format); }
+  return format.format(new Date(iso));
 }
 function addDays(date, n) {
   const d = new Date(`${date}T12:00:00Z`);
