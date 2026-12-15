@@ -161,6 +161,9 @@ export function detectClosing(text, { lastReply = "" } = {}) {
   if (!value || asksSomething(text)) return false;
   // 30-nov (#12549): "Por la información" justo después de "Okey muchas gracias" y la despedida de Mia.
   if (/^(?:por|x) (?:la|su|tu) (?:informacion|imformacion|info|atencion|ayuda)[ .!]*$/.test(value) && isClosingReply(lastReply)) return true;
+  // 14-dic (#13119): "Ok" a "Cuando tengas a la mano tu CURP, NSS e INE, envíamelos… y arrancamos" es enterado; la IA
+  // le volvía a ofrecer el Plan 2.
+  if (/^(?:ok|okay|okey|oki|va|vale|sale|de acuerdo|esta bien|perfecto|entendido|listo|bueno|si|si claro|claro)[ .!]*$/.test(value) && norm(lastReply).includes(norm(START_LATER_MARK))) return true;
   if (/^(?:si|claro)\b/.test(value) && OFFER_RE.test(norm(lastReply))) return false;
   // "Si gracias" a "¿qué buscas principalmente…?" (17-nov, #11771) no es despedida.
   if (/^(?:si|claro)\b/.test(value) && /\b(?:que buscas|lo mas importante para ti|que te interesa)\b/.test(norm(lastReply))) return false;
@@ -195,7 +198,7 @@ function planLabel(memory = {}) {
 const DECLINE_RE = /^(?:no|nop|nel)[ ,.!]*(?:muchas |mil )?gracias\b|^(?:muchas |mil )?gracias[ ,.!]*(?:pero )?no (?:me )?interesa\b|^no[ ,.!]*(?:me interesa(?! (?:el |la |lo de )?(?:infonavit|afore|credito|plan))|por ahora|por el momento|de momento)\b/;
 
 // "Disculpe no haré trámite", "No necesito ya el servicio", "No quiero continuar con el trámite" (24-oct).
-const DECLINE_ANY_RE = /\bsi no(?: es posible| se puede| esta bien)?,? (?:ni modo,? )?(?:muchas )?gracias\b|\bno (?:hare|voy a hacer|realizare|voy a realizar) (?:el |ningun )?tramite\b|\bno (?:quiero|deseo|pienso|elijo|voy a) (?:iniciar|empezar|hacer|realizar|elegir)?\s*(?:ningun|algun|el|un) ?tramite\b|\bno elijo\b.{0,25}\btramite\b|\b(?:no|ya no) (?:necesitare|necesito|ocupo|requiero|quiero) (?:ya )?(?:el |del |tu |su )?servicio\b|\bno (?:quiero|deseo|voy a) (?:continuar|seguir) con el tramite\b|^(?:ya|ya lo|ya la)\s+(?:encontre|consegui|tengo otra opcion|contrate)\b/;
+const DECLINE_ANY_RE = /\bsi no(?: es posible| se puede| esta bien)?,? (?:ni modo,? )?(?:muchas )?gracias\b|\bno (?:hare|voy a hacer|realizare|voy a realizar) (?:el |ningun )?tramite\b|\bno (?:quiero|deseo|pienso|elijo|voy a) (?:iniciar|empezar|hacer|realizar|elegir)?\s*(?:ningun|algun|el|un) ?tramite\b|\bno elijo\b.{0,25}\btramite\b|\b(?:no|ya no) (?:necesitare|necesito|ocupo|requiero|quiero) (?:ya )?(?:el |del |tu |su )?servicio\b(?! (?:del? (?:imss|imms|seguro)|medico))|\bno (?:quiero|deseo|voy a) (?:continuar|seguir) con el tramite\b|^(?:ya|ya lo|ya la)\s+(?:encontre|consegui|tengo otra opcion|contrate)\b/;
 // 27 al 30-nov (#11846, #11073, #12417, #12421, #12496, #12527, #12491): ya contrató en otro lado, "no tiene caso",
 // "ya no me interesa", "no quiero saber más", "olvídalo", "no necesito nada": recibían otra oferta del plan o la
 // invitación de fin de semana a mandar su CURP.
@@ -342,6 +345,8 @@ export function isClosingReply(reply = "") {
 export function gotJob(text = "") {
   const v = norm(text).replace(/[.,;:!¡]+/g, " ").replace(/\s+/g, " ").trim();
   if (!v || /[?¿]/.test(String(text)) || /\b(?:no se si|todavia no|aun no|estoy por|voy a entrar|por entrar)\b/.test(v)) return false;
+  // 14-dic (#13106): "Si ya estoy cotizando ante el IMSS, no me perjudica" pregunta (sin "?"); no es que ya tenga trabajo.
+  if (/\b(?:perjudic\w*|afect\w*|problema|inconveniente)\b/.test(v)) return false;
   // 30-nov (#12537): "Hoy me di de alta al IMSS", "mi patrón ya me dio de alta".
   if (/\b(?:hoy|ya)\s+me\s+di\s+de\s+alta\s+(?:al|en el|ante el)\s+imss\b|\bmi\s+patron\s+ya\s+me\s+(?:dio|dieron)\s+de\s+alta\b/.test(v)) return true;
   return /\bya\s+(?:empece|entre|comence|inicie|estoy)\s+(?:a\s+)?(?:laborar|trabajar|trabajando|laborando)\b|\bya\s+(?:consegui|encontre|tengo)\s+(?:un\s+)?(?:trabajo|empleo|chamba)\b|\bya\s+me\s+(?:dieron|dio|dan)\s+de\s+alta\b(?!.{0,30}\b(?:ustedes|martcom|con ustedes)\b)|\bya\s+(?:me\s+)?(?:contrataron|aseguraron)\b|\bya\s+(?:estoy|ando|me encuentro)\s+(?:cotizando|asegurad[oa]|trabajando con seguro)\b|\bya\s+(?:cotizo|tengo (?:imss|seguro))\b(?!.{0,25}\b(?:pero|ustedes|martcom)\b)/.test(v);

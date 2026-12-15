@@ -36,6 +36,9 @@ const PATTERNS = [
   // 9-dic (#13021): "Pero no me contestas lo que te pregunto", "Es que no me resuelves mis dudas", "Ese no es el
   // punto": Mia siguió repitiendo el Plan 1; pasa a una persona.
   /\bno me (?:contestas|contesta|contestan|respondes|responde|responden)\b.{0,25}\b(?:lo que|mis? (?:dudas?|preguntas?)|pregunt\w*)\b|\bno me (?:resuelves|resuelve|resuelven|aclaras|aclara|aclaran)\b.{0,15}\bdudas?\b|^(?:pero\s+|es que\s+)?ese no es el punto\b/,
+  // 14-dic (#13129): "Mendiga I.A. no sirves para nada, solo pones el mismo… repetitivo… máquina estúpida": recibió
+  // "gracias por tu tiempo"; pasa a una persona.
+  /\bno (?:sirves|sirbes|sirve|sirven) (?:para|pa) nada\b|\b(?:maquin\w*|robot|bot|i ?a|computadora)\s+(?:estupid\w*|tont\w*|inutil\w*|mens[oa])\b|\b(?:estupid\w*|inutil\w*|tont\w*)\s+(?:maquin\w*|robot|bot|i ?a|computadora)\b|\b(?:repetitiv\w*|repetitib\w*)\b.{0,30}\b(?:mismo|misma|siempre)\b|\b(?:mismo|misma|siempre)\b.{0,40}\b(?:repetitiv\w*|repetitib\w*)\b/,
   /\b(?:hdspm|chspm|hdp|hijos? de (?:su|tu) (?:puta|perra|chingada)|chingu?en a su|pendej[oa]s?|rater[oa]s|ladrones|estafadores)\b/,
 ];
 

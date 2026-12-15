@@ -29,6 +29,8 @@ export const SOURCE_LABELS = {
   contextual_plan_explanation: "Regla · explica plan",
   price_objection: "Regla · objeción de precio",
   medical_not_needed: "Regla · sin servicio médico",
+  only_medical: "Regla · solo servicio médico",
+  pension_in_process_reminder: "Regla · pensión en trámite",
   customer_deferral: "Regla · cliente pospone",
   customer_closing: "Regla · despedida",
   need_discovery: "Regla · descubre necesidad",

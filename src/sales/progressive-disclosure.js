@@ -269,7 +269,9 @@ export function compactPlanRecommendation(memory = {}, combinedText = "") {
 export function medicalNotNeededDecision(memory = {}, combinedText = "") {
   if (memory?.sales_cycle?.authorized) return null;
   const value = norm(combinedText);
-  const rejectsMedical = /\bno (?:me interesa|necesito|quiero|ocupo|busco)\b.{0,25}\b(?:el |lo del )?(?:seguro medico|servicio medico|atencion medica|seguro|servicio del imss)\b/.test(value);
+  // 14-dic (#13120): "No quiero el servicio del IMMS" (con typo). "No quiero más que servicio médico" (#13135) es lo
+  // contrario: solo quiere servicio médico (lo contesta onlyMedicalDecision).
+  const rejectsMedical = /\bno (?:me interesa|necesito|quiero|ocupo|busco)\b(?! (?:nada )?mas que\b).{0,25}\b(?:el |lo del )?(?:seguro medico|servicio medico|atencion medica|seguro|servicio del (?:imss|imms|seguro))\b/.test(value);
   if (!rejectsMedical) return null;
   const wantsPlan2 = /\b(?:afore|infonavit)\b/.test(value) || effectivePlan(memory) === "plan_2";
   const plan = wantsPlan2 ? "Plan 2" : "Plan 1";
@@ -278,6 +280,22 @@ export function medicalNotNeededDecision(memory = {}, combinedText = "") {
   return {
     reply: `Entendido. El ${plan} es justamente para ${purpose}. El servicio médico del IMSS viene incluido en el mismo costo; no se paga aparte y lo usas solo si lo necesitas. ${explained ? "¿Quieres que iniciemos tu trámite?" : "¿Quieres que te explique cómo funciona?"}`,
     question_key: null,
+    add_labels: [], remove_labels: [], handoff: false, handoff_reason: "",
+  };
+}
+
+// 14-dic (#13135): "No quiero más que servicio médico. ¿Es el plan 1? ¿No tiene más que dos opciones?": recibió el
+// texto de "no necesitas servicio médico" con el Plan 2. Solo quiere servicio médico: es el Plan 1.
+export function onlyMedicalDecision(memory = {}, combinedText = "") {
+  if (memory?.sales_cycle?.authorized) return null;
+  const value = norm(combinedText);
+  const only = /\b(?:no (?:quiero|necesito|ocupo|busco|me interesa) (?:nada )?mas que|solo (?:quiero|necesito|ocupo|busco|me interesa)|unicamente (?:quiero|necesito|ocupo|busco)?|nada mas (?:quiero|necesito|ocupo)?)\s*(?:el |la |lo del? )?(?:servicio medico|seguro medico|atencion medica)\b/.test(value);
+  if (!only || /\b(?:afore|infonavit)\b/.test(value)) return null;
+  const explained = (memory?.sales_cycle?.explained_plans || []).includes("plan_1");
+  const asksOptions = /\b(?:mas (?:que|de) (?:dos|2)|otras? opcion\w*|otros? planes?|solo (?:dos|2)|nada mas (?:dos|2))\b/.test(value);
+  return {
+    reply: `Claro. Para servicio médico es el Plan 1: $1,100 MXN mensuales, con servicio médico del IMSS para ti (y sin costo extra también sigues sumando semanas cotizadas).${asksOptions ? " Manejamos solo dos planes: el Plan 1 y el Plan 2 ($1,500 MXN), que además agrega AFORE e INFONAVIT; si solo buscas servicio médico, el Plan 1 es el indicado." : ""} ${explained ? "¿Quieres que iniciemos tu trámite?" : "¿Quieres que te explique cómo funciona?"}`,
+    question_key: null, plan: "plan_1",
     add_labels: [], remove_labels: [], handoff: false, handoff_reason: "",
   };
 }

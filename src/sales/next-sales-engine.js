@@ -43,6 +43,9 @@ const ALTA_INTEREST_PATTERNS = [
 ];
 
 const PLAN_SELECTION_PATTERNS = [
+  // 14-dic (#13133): "El plan 2 meparese bien", "me parece bien el plan 2".
+  { plan: "plan_2", pattern: /^(?:(?:y|pero|si|ok|bueno|pues)\s+)?(?:el\s+)?plan\s*(?:2|dos)\s+(?:me\s*(?:parece|parese|late|gusta|convence)|se me hace|esta|suena)\s*(?:bien|bueno|mejor|perfecto|excelente)\b|\bme\s*(?:parece|parese)\s+(?:bien|mejor)\s+el\s+plan\s*(?:2|dos)\b/ },
+  { plan: "plan_1", pattern: /^(?:(?:y|pero|si|ok|bueno|pues)\s+)?(?:el\s+)?plan\s*(?:1|uno)\s+(?:me\s*(?:parece|parese|late|gusta|convence)|se me hace|esta|suena)\s*(?:bien|bueno|mejor|perfecto|excelente)\b|\bme\s*(?:parece|parese)\s+(?:bien|mejor)\s+el\s+plan\s*(?:1|uno)\b/ },
   // "Para el plan 1", "con el plan 1", "mejor el 1" (caso real 20-oct: Enedino cambió del 2 al 1).
   { plan: "plan_2", pattern: /\b(quiero|prefiero|elijo|me quedo con|me interesa|mejor|me late|me conviene|escojo|tomo|seria|sera|va a ser)(?:\s+el)?\s+plan\s*(2|dos)\b|^(?:(?:y|pero|si|mejor)\s+)?(?:para|con|en)?\s*(?:el\s+)?plan\s*(2|dos)(?:\s+(?:por favor|porfa|mejor|esta bien|entonces))?[ .!]*$|\bmejor el (?:2|dos)\b/ },
   { plan: "plan_1", pattern: /\b(quiero|prefiero|elijo|me quedo con|me interesa|mejor|me late|me conviene|escojo|tomo|seria|sera|va a ser)(?:\s+el)?\s+plan\s*(1|uno)\b|^(?:(?:y|pero|si|mejor)\s+)?(?:para|con|en)?\s*(?:el\s+)?plan\s*(1|uno)(?:\s+(?:por favor|porfa|mejor|esta bien|entonces))?[ .!]*$|\bmejor el (?:1|uno)\b/ },

@@ -5,7 +5,7 @@ import { checkReply, asksImssStatus } from "../ai/quality-checker.js";
 import { mergeMemory } from "../ai/services.js";
 import { fallbackDecision, contextualNextStep } from "./fallback.js";
 import { contextualActivityPatch, enforcePreAuthorizationDecision } from "./next-commercial-guard.js";
-import { progressiveOpeningDecision, compactPlanRecommendation, priceObjectionDecision, contextualPlanExplanation, disclosureViolations, effectivePlan, medicalNotNeededDecision, coverageAndRequirementsDecision } from "../sales/progressive-disclosure.js";
+import { progressiveOpeningDecision, compactPlanRecommendation, priceObjectionDecision, contextualPlanExplanation, disclosureViolations, effectivePlan, medicalNotNeededDecision, onlyMedicalDecision, coverageAndRequirementsDecision } from "../sales/progressive-disclosure.js";
 import { needGuardDecision, suppressRecommendationWithoutNeed, isAdvisoryTurn, deriveCommercialNeed, hasCommercialNeed } from "../sales/need-before-recommendation.js";
 import { commitmentDecision } from "../sales/commitment-flow.js";
 import { negatesCommitment } from "../sales/commitment-negation.js";
@@ -179,6 +179,9 @@ export function explainedPlanInReply(reply = "") {
 }
 
 export const CAPTURE_REVIEW_TEXT = "Con gusto. Para revisar cuántas semanas tienes cotizadas te comunico con nuestro equipo de Captura: ellos sacan tu constancia de semanas con tu CURP o tu NSS. Si los tienes a la mano, compártelos por aquí y en un momento te atienden.";
+
+// 14-dic (#13165): recordatorio para quien dijo que tiene su pensión en trámite (regla confirmada 7-dic).
+const PENSION_PENDING_REMINDER = "Entiendo. Mientras tu pensión está en trámite no te conviene afiliarte: para tu solicitud necesitas seguir dado de baja, y si te damos de alta se reactiva tu registro y podrías afectar tu trámite. Cuando tengas tu resolución, si la necesitas, aquí estoy para ayudarte.";
 
 export class ConversationProcessor {
   constructor({ config, chatwoot, labels, memories, agentRotation, ai, inspectorEvents, handoffRouter, humanHandoffRouter = null, workflow, turnLock = null, isMiaPaused = () => false, afterHours = null, followUps = null, selfSenders = null, requeue = null, templates = null, teamAnswers = null, experiments = null }) {
@@ -912,6 +915,9 @@ export class ConversationProcessor {
     // Con el trámite iniciado, una CURP es un documento del expediente, no una "revisión de caso".
     const directDecisionRaw = directAnswerDecision({ judgment, orchestration });
     // Con el trámite iniciado, "no tengo NSS" lo resuelve el expediente (onboarding), no la respuesta de venta.
+    // 14-dic (#13165): con su pensión en trámite no se le ofrece afiliarse en los mensajes siguientes (le recomendaron el
+    // Plan 1 justo después de decirle que no se afiliara). Se recuerda en memoria.
+    if (directDecisionRaw?.__source === "direct:pension_in_process" && !memory.pension_in_process) memory = { ...memory, pension_in_process: { at: new Date().toISOString() } };
     const directDecision = memory.sales_cycle?.authorized && /^direct:(?:case_review|missing_docs|requirements|fees|nss_lookup|payment_method)/.test(directDecisionRaw?.__source || "") ? null : directDecisionRaw;
     const commitment = commitmentDecision(memory, combinedText);
     // El cliente pospone ("ahorita no tengo dinero", "yo le aviso") o solo agradece: despedirse y no insistir.
@@ -964,6 +970,7 @@ export class ConversationProcessor {
       question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "",
     } : null;
     const medicalNotNeeded = medicalNotNeededDecision(memory, combinedText);
+    const onlyMedical = medicalNotNeeded ? null : onlyMedicalDecision(memory, combinedText);
     const coverageFollowUp = coverageAndRequirementsDecision(base, combinedText);
     const advisoryTurn = isAdvisoryTurn(combinedText);
     if (advisoryTurn) {
@@ -1034,6 +1041,11 @@ export class ConversationProcessor {
     else if (caseDiagnosis) decision = protectDeterministicDecision(caseDiagnosis, `case_diagnosis:${caseDiagnosis.case_diagnosis}`);
     else if (priceObjection) decision = protectDeterministicDecision(priceObjection, "price_objection");
     else if (medicalNotNeeded) decision = protectDeterministicDecision(medicalNotNeeded, "medical_not_needed");
+    else if (onlyMedical) {
+      decision = protectDeterministicDecision(onlyMedical, "only_medical");
+      const cycle = memory.sales_cycle || {};
+      memory = { ...memory, commercial_need: { ...(memory.commercial_need || {}), service_medical: true, afore_infonavit: false }, sales_cycle: { ...cycle, recommended_plan: "plan_1", last_plan: "plan_1", selected_plan: cycle.selected_plan === "plan_2" ? null : cycle.selected_plan || null } };
+    }
     else if (memory.sales_cycle?.authorized && onboardingDecision?.priority) decision = protectDeterministicDecision(onboardingDecision, "onboarding");
     else if (directDecision) decision = directDecision;
     else if (contextualExplanation) decision = protectDeterministicDecision(contextualExplanation, "contextual_plan_explanation");
@@ -1041,6 +1053,9 @@ export class ConversationProcessor {
     else if (commitment) decision = protectDeterministicDecision(commitment, `commitment:${commitment.commitment}`);
     else if (memory.sales_cycle?.authorized && onboardingDecision) decision = protectDeterministicDecision(onboardingDecision, "onboarding");
     else if (openingDecision && !advisoryTurn) decision = protectDeterministicDecision(openingDecision, "progressive_opening");
+    else if (memory.pension_in_process && !memory.sales_cycle?.authorized && ((needDecision && !advisoryTurn) || (compactRecommendation && !advisoryTurn) || openingDecision)) {
+      decision = protectDeterministicDecision({ reply: PENSION_PENDING_REMINDER, question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "" }, "pension_in_process_reminder");
+    }
     else if (needDecision && !advisoryTurn) {
       decision = protectDeterministicDecision(needDecision, needDecision.plans_overview ? "need_plans_overview" : "need_discovery");
       if (!needDecision.plans_overview) memory = { ...memory, need_discovery_asks: (memory.need_discovery_asks || 0) + 1 };

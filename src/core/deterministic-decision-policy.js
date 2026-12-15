@@ -19,6 +19,9 @@ export const FACT_LOCKED_TYPES = new Set([
   "imss_uninsured_cost",
   // 14-dic: qué pasa si no paga una mensualidad.
   "missed_payment",
+  // 14-dic: ya cotiza en su trabajo y pregunta si le perjudica.
+  "already_insured_ok",
+  "weeks_per_month",
   "pension_in_process",
   "pension_not_paid",
   "credit_payment", "advice_cost", "afore_withdrawal", "business_hours", "infonavit_credit_eligibility", "afore_statement", "pension_already_granted",

@@ -7,7 +7,8 @@ function norm(value) {
 // seguro", "Para poder consultar" recibieron tres veces la pregunta de qué busca.
 // 3-dic (#12733): "estoy enferma", "tengo diabetes", "me van a operar" también es buscar servicio médico.
 const MEDICAL = /\b(servicio medico|seguro medico|atencion medica|consultas|medicinas|medicamentos?|hospital|maternidad|guarderia|beneficiarios?|diabetes|diabetic[oa]|hipertens\w*|cirugia|tratamiento medico)\b|(?<!\bno\s)\b(?:estoy|ando|soy|esta|me siento)\s+(?:muy\s+)?enferm[oa]\b|\b(?:tengo|padezco)\s+(?:una\s+|varias\s+)?enfermedad(?:es)?\b|\bme\s+(?:van a|tienen que)\s+operar\b|\b(?:tener|quiero|necesito|ocupo|busco|lo primero|por lo pronto)\s+(?:tener\s+)?(?:mi\s+|un\s+|el\s+)?seguro\b(?!\s+(?:de|para)\s+(?:auto|carro|coche|vida))|\bpara (?:poder )?consultar(?:me)?\b|^(?:solo\s+)?(?:el\s+)?(?:servicio|seguro)(?:\s+(?:solo|nada mas|nomas))?$/;
-const WEEKS = /\b(semanas|cotizar|cotizando|seguir cotizando|recuperar semanas|continuar semanas)\b/;
+// 14-dic (#13138): "semana cotizadas" (singular).
+const WEEKS = /\b(semanas|semana cotizadas?|cotizar|cotizando|seguir cotizando|recuperar semanas|continuar semanas)\b/;
 const AFORE_INFONAVIT = /\b(afore|infonavit|credito de vivienda|credito infonavit|puntos infonavit|vivienda)\b/;
 const RETIREMENT = /\b(pension\w*|pensinar\w*|pensionar\w*|retiro|jubilar\w*|jubilacion)\b/;
 
@@ -47,6 +48,8 @@ export function deriveCommercialNeed(text, previous = {}) {
   else if (!aforeWithdrawal && AFORE_INFONAVIT.test(value.replace(/\b(?:ya\s+)?(?:tengo|cuento con)\s+(?:mi\s+|una\s+|mis\s+)?(?:afore|infonavit|credito)\b/g, " ").replace(/\b(?:cuanto|cto|cuanto dinero|que saldo)\s+(?:tengo|hay|traigo)\s+(?:en|de)\s+(?:mi\s+|la\s+)?afore\b|\bsaldo (?:de|en) (?:mi |la )?afore\b|\bconsultar (?:mi |la )?afore\b/g, " ")) && !(mentionsOwn && !/\b(?:aportar|aportaciones|sumar|puntos|quiero|me interesa)\b/.test(value))) next.afore_infonavit = true;
   // "¿Cómo puedo hacer esas aportaciones?" = AFORE (caso Laura, 17-oct); "sin aportaciones" no.
   // "Aportar si es posible" a "¿…o también aportar a AFORE e INFONAVIT?" (caso real 21-oct).
+  // 14-dic (#13179): "unos meses que dejé de aportar" = dejó de cotizar (semanas), no interés en AFORE.
+  else if (/\b(?:deje|dejo|dejamos|deja|dejaron) de aportar\b|\bya no (?:aporto|he aportado|estoy aportando)\b/.test(value)) next.weeks = true;
   else if (/\b(?:aportaciones?|aportar|aporte)\b/.test(value) && !/\b(?:sin|ninguna|no tengo|no hay|no quiero|no puedo)\s+(?:\w+\s+)?(?:aportaciones?|aportar)\b/.test(value)) next.afore_infonavit = true;
   if (RETIREMENT.test(value)) next.retirement = true;
   next.unknown = !(next.service_medical || next.weeks || next.afore_infonavit || next.retirement);
