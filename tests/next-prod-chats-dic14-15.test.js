@@ -128,3 +128,23 @@ test("familiar de una persona que falleció → caso especializado a Captura (#1
   ]) assert.equal(specializedAdviceHandoff(t)?.kind, "specialized_deceased", t);
   for (const t of ["quiero el plan 1 para mí", "¿puedo pagar por transferencia?", "Lo q c pueda lograr"]) assert.equal(specializedAdviceHandoff(t), null, t);
 });
+
+test("'no tengo salario, solo el apoyo del gobierno' tras ofrecer programar el alta es falta de dinero, no 'hoy es domingo, mándame tu CURP' (MART-20261213-00147)", async () => {
+  const { detectDeferral, aiIntentDeferral } = await import("../src/sales/customer-deferral.js");
+  const t = "Por el momento no tengo salario,solo del apoyo que da el gobierno y es cada 2 meses🥺";
+  for (const x of [t, "ahorita no tengo sueldo", "vivo de la pension del bienestar nada mas", "por el momento no tengo ingresos"]) assert.equal(detectDeferral(x), "no_money", x);
+  for (const x of ["por el momento no tengo trabajo", "por el momento no cuento con IMSS"]) assert.notEqual(detectDeferral(x), "no_money", x);
+  for (const x of []) assert.equal(detectDeferral(x), "no_money", x);
+  const memory = {
+    nombre: "Socorro Prueba",
+    ultima_respuesta_agente: "Entiendo, no te preocupes. Para iniciar hoy no pagas nada: el primer pago se hace hasta que tu alta ya aparece vigente. Si te ayuda, dejamos tu trámite listo y programamos tu alta para cuando tengas el pago (por ejemplo, tu próxima quincena). ¿Para qué fecha te acomoda?",
+    sales_cycle: { recommended_plan: "plan_1", schedule_offered: true },
+  };
+  const teamOff = { today: "domingo", next: "mañana lunes" };
+  const d = aiIntentDeferral(memory, t, { intencion: "pospone", intencion_confianza: 0.9 }, { teamOff });
+  assert.doesNotMatch(d.reply, /domingo|te aparto un lugar|CURP/);
+  assert.match(d.reply, /no te preocupes/);
+  // Otra respuesta a "¿para qué fecha te acomoda?" que la IA entiende como "pospone" y habla de cuándo tendrá el dinero.
+  const d2 = aiIntentDeferral(memory, "hasta que me depositen", { intencion: "pospone", intencion_confianza: 0.9 }, { teamOff });
+  assert.doesNotMatch(d2.reply, /domingo|te aparto un lugar/);
+});

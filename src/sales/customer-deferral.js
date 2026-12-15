@@ -11,6 +11,9 @@ function norm(value) {
 
 // "cuanto" aparece seguido como error de dedo de "cuento" ("no cuánto con dinero").
 const NO_MONEY_RE = [
+  // 15-dic (MART-20261213-00147): "Por el momento no tengo salario, solo del apoyo que da el gobierno y es cada 2 meses".
+  /\b(?:por el momento|ahorita|por ahora|de momento|en este momento)\b.{0,20}\bno (?:tengo|cuento con) (?:salario|sueldo|ingresos?)\b/,
+  /\b(?:solo|nada mas|unicamente|vivo)\b.{0,20}\b(?:apoyo|pension|beca)\b.{0,30}\b(?:gobierno|bienestar|adultos mayores)\b/,
   // 4-dic (#12793): "Lo que pasa que no alcanzo a cubrir esa cantidad mensualmente" recibió la despedida.
   /\bno (?:alcanzo|alcanzaria|llego|me alcanza|me alcanzaria) (?:a |para )(?:cubrir|pagar|juntar|completar)\b|\bno me alcanza para\b/,
   // "Tengo algunos gastos que cubrir en esta quincena… tengo que revisar mi presupuesto" (13-nov, #11692).
@@ -123,7 +126,7 @@ export function detectDeferral(text) {
   const priceOk = /\b(?:esta bien|me parece bien|es buen|es bueno|esta accesible)\s+(?:el\s+)?precio\b|\bel precio (?:esta|me parece) bien\b/.test(value);
   if (/\b(?:cuanto|costos?|precios?|cuesta|cobran|mensualidad)\b/.test(value) && !priceOk && !NO_MONEY_RE.some(re => re.test(value))) return null;
   // 7-dic (#12848): "Por el momento no cuento con IMSS" recibía "cuando tengas la posibilidad…": contesta si tiene IMSS.
-  if (ANSWERS_STATE_RE.test(value) && !/\b(?:dinero|recursos|lana|presupuesto|para pagar|el pago|los pagos|para eso|trabajo fijo|ingresos?)\b/.test(value)) return null;
+  if (ANSWERS_STATE_RE.test(value) && !/\b(?:dinero|recursos|lana|presupuesto|para pagar|el pago|los pagos|para eso|trabajo fijo|ingresos?|salario|sueldo|apoyo)\b/.test(value)) return null;
   if (NO_MONEY_RE.some(re => re.test(value))) return "no_money";
   if (ANSWERS_STATE_RE.test(value)) return null;
   // "Ahorita no me puedo pensionar, es una pregunta" (caso real 8-nov) no pospone.
@@ -369,6 +372,11 @@ export function aiIntentDeferral(memory = {}, combinedText = "", ai = null, opti
   // Las mismas excepciones que las reglas: quiere llamar, o solo descarta el servicio médico.
   if (/\b(?:le|les|te)\s+(?:marco|llamo)\b/.test(norm(text))) return null;
   if (/\bno (?:me interesa|necesito|quiero|ocupo|busco)\b.{0,25}\b(?:el |lo del )?(?:seguro medico|servicio medico|atencion medica)\b/.test(norm(text))) return null;
-  const decision = deferralDecision(memory, phrase, options);
+  // 15-dic (MART-20261213-00147): la frase genérica de "pospone" escondía que habla de dinero ("no tengo salario, solo
+  // el apoyo del gobierno") o que contesta "¿Para qué fecha te acomoda?" del alta programada; recibía "hoy es domingo…
+  // mándame tu CURP y te aparto un lugar". Se contesta como falta de dinero.
+  const aboutMoney = detectDeferral(text) === "no_money"
+    || (intent === "pospone" && String(memory.ultima_respuesta_agente || "").includes(SCHEDULE_OFFER_MARK));
+  const decision = deferralDecision(memory, aboutMoney ? "por el momento no tengo dinero" : phrase, options);
   return decision ? { ...decision, ai_intent: intent } : null;
 }
