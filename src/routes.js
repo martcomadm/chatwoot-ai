@@ -14,6 +14,8 @@ import { APP_VERSION } from "./version.js";
 export function createRouter({ config, memories, buffer, inspectorEvents, handoffRotation, operationsConfig, chatwoot, miaConsole = null }) {
   const router = express.Router();
   const inspectorPublicPath = fileURLToPath(new URL("./inspector/public/", import.meta.url));
+  // 15-dic: logo de MARTCOM en la pestaña del navegador (los navegadores también piden /favicon.ico).
+  router.get("/favicon.ico", (_req, res) => res.set("Cache-Control", "public, max-age=86400").type("image/x-icon").sendFile(fileURLToPath(new URL("./inspector/public/favicon.ico", import.meta.url))));
   router.use("/inspector/assets", express.static(inspectorPublicPath, {
     fallthrough: false,
     maxAge: "5m",
