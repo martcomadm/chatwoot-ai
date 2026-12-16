@@ -118,6 +118,7 @@ function affirmativeFollowUp(text = "") {
 function priorAgentOfferedExplanation(memory = {}) {
   const previous = norm(memory?.ultima_respuesta_agente || "");
   return /(?:quieres|te gustaria|deseas|gustas) que te explique como funciona/.test(previous)
+    || /te cuento como funciona/.test(previous)
     || /si quieres, te explico como funciona/.test(previous)
     || /puedo explicarte como funciona/.test(previous)
     || /te explico como funciona/.test(previous);
@@ -154,14 +155,15 @@ export function contextualPlanExplanation(memory = {}, combinedText = "") {
   }
   if (plan === "plan_1") {
     return {
-      reply: "Claro. El Plan 1 incluye servicio médico del IMSS, continuación de semanas cotizadas y la posibilidad de registrar beneficiarios conforme a las reglas del IMSS. Se maneja con un salario diario registrado de $480 MXN y tiene un costo de $1,100 MXN mensuales. Para iniciar solo necesitamos CURP, NSS e INE del titular, todo por este medio, y con la documentación completa el alta suele quedar en unas 48 horas hábiles. El primer pago se hace hasta que tu alta ya está vigente. ¿Quieres que iniciemos tu trámite?",
+      // 16-dic: guía de voz de Mia aprobada por el equipo (mismos datos, otra forma; cierre "¿Te aparto tu lugar y empezamos?").
+      reply: "Te explico rápido: el Plan 1 incluye servicio médico del IMSS, la continuación de tus semanas cotizadas y la opción de registrar beneficiarios conforme a las reglas del IMSS. Se registra con un salario diario de $480 MXN y cuesta $1,100 MXN al mes. Para arrancar solo necesito tu CURP, NSS e INE, todo por aquí, y con tus documentos completos tu alta suele quedar en unas 48 horas hábiles. Lo mejor: no pagas nada hasta que compruebes que tu alta ya está vigente. ¿Te aparto tu lugar y empezamos?",
       question_key: null,
       add_labels: [], remove_labels: [], handoff: false, handoff_reason: "",
     };
   }
   if (plan === "plan_2") {
     return {
-      reply: "Claro. El Plan 2 cuesta $1,500 MXN mensuales y maneja un salario diario registrado de $480 MXN. Incluye servicio médico del IMSS y continuación de semanas cotizadas; además contempla aportaciones a AFORE, alternando un mes 5.5% y el siguiente 10%, y acumulación estimada de entre 200 y 250 puntos para INFONAVIT. También incluye incapacidad por enfermedad (no por riesgo de trabajo). Para iniciar necesitamos CURP, NSS e INE del titular; la Constancia de Situación Fiscal se solicita posteriormente. Con la documentación completa, el alta suele quedar en unas 48 horas hábiles y el primer pago se hace hasta que ya está vigente. ¿Quieres que iniciemos tu trámite?",
+      reply: "Te explico rápido: el Plan 2 cuesta $1,500 MXN al mes y se registra con un salario diario de $480 MXN. Incluye servicio médico del IMSS y continuación de semanas cotizadas; además contempla aportaciones a AFORE, alternando un mes 5.5% y el siguiente 10%, y acumulación estimada de entre 200 y 250 puntos para INFONAVIT. También incluye incapacidad por enfermedad (no por riesgo de trabajo). Para arrancar solo necesito tu CURP, NSS e INE; la Constancia de Situación Fiscal se pide después. Con tus documentos completos tu alta suele quedar en unas 48 horas hábiles. Lo mejor: no pagas nada hasta que compruebes que tu alta ya está vigente. ¿Te aparto tu lugar y empezamos?",
       question_key: null,
       add_labels: [], remove_labels: [], handoff: false, handoff_reason: "",
     };
@@ -248,15 +250,16 @@ export function compactPlanRecommendation(memory = {}, combinedText = "") {
   if (plan === "plan_1" && (serviceContext || weeksContext)) {
     return {
       reply: serviceContext
-        ? `Perfecto. Si lo que buscas principalmente es servicio médico, el Plan 1 puede ser una buena opción. Tiene un costo de $1,100 MXN mensuales e incluye servicio médico del IMSS y continuación de semanas cotizadas; también permite registrar beneficiarios conforme a las reglas del IMSS.${pending ? ` ${pending.text}` : " ¿Quieres que te explique cómo funciona?"}`
-        : `Entiendo. Si tu prioridad es continuar cotizando semanas, el Plan 1 puede ajustarse a lo que buscas. Tiene un costo de $1,100 MXN mensuales e incluye continuación de semanas y servicio médico del IMSS.${pending ? ` ${pending.text}` : " ¿Quieres que te explique cómo funciona?"}`,
+        // 16-dic: guía de voz de Mia.
+        ? `¡Perfecto! Para lo que buscas, el Plan 1 es justo para ti: servicio médico del IMSS y sigues sumando semanas cotizadas, por $1,100 MXN al mes. También puedes registrar beneficiarios conforme a las reglas del IMSS.${pending ? ` ${pending.text}` : " ¿Te cuento cómo funciona?"}`
+        : `¡Perfecto! Para seguir sumando semanas, el Plan 1 es justo para ti: continúas cotizando y además tienes servicio médico del IMSS, por $1,100 MXN al mes.${pending ? ` ${pending.text}` : " ¿Te cuento cómo funciona?"}`,
       question_key: pending?.key || null,
       add_labels: [], remove_labels: [], handoff: false, handoff_reason: "",
     };
   }
   if (plan === "plan_2" && plan2Context) {
     return {
-      reply: `Perfecto. Si también te interesa AFORE e INFONAVIT, el Plan 2 puede ajustarse mejor a lo que buscas. Tiene un costo de $1,500 MXN mensuales e incluye servicio médico y continuación de semanas, además de aportaciones a AFORE y acumulación de puntos para INFONAVIT.${pending ? ` ${pending.text}` : " ¿Quieres que te explique cómo funciona?"}`,
+      reply: `¡Perfecto! Si también te interesa AFORE e INFONAVIT, el Plan 2 es el indicado: servicio médico del IMSS y sigues sumando semanas, además de aportaciones a AFORE y acumulación de puntos para INFONAVIT, por $1,500 MXN al mes.${pending ? ` ${pending.text}` : " ¿Te cuento cómo funciona?"}`,
       question_key: pending?.key || null,
       add_labels: [], remove_labels: [], handoff: false, handoff_reason: "",
     };

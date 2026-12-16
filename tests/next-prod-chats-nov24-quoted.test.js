@@ -36,7 +36,7 @@ test("#12146: 'Sí, por favor' citando '¿Quieres que te explique cómo funciona
   const { p, sent, mem, events } = processorWith(messages, memory);
   await p.process(90, { ids: ["13"], webhookMessages: new Map([["13", messages[3]]]) });
   assert.doesNotMatch(sent.join(" "), /compárteme por favor la CURP/, "no pide la CURP");
-  assert.match(sent.join(" "), /El Plan 1 incluye/, "le explica el plan, que es lo que aceptó");
+  assert.match(sent.join(" "), /el Plan 1 incluye/, "le explica el plan, que es lo que aceptó");
   assert.notEqual(mem().sales_cycle?.authorized, true);
 });
 

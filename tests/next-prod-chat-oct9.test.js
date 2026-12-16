@@ -37,7 +37,7 @@ test("'Muy bien' sin que Mia haya ofrecido iniciar no autoriza nada", () => {
 
 test("la recomendación del Plan 2 no se repite si ya se dio o ya se explicó", () => {
   const fresh = { commercial_need: { afore_infonavit: true }, sales_cycle: { stage: "plan_recommended", recommended_plan: "plan_2" } };
-  assert.match(compactPlanRecommendation(fresh, "No se cuenta con imss")?.reply || "", /Plan 2 puede ajustarse/);
+  assert.match(compactPlanRecommendation(fresh, "No se cuenta con imss")?.reply || "", /Plan 2 es el indicado/);
   assert.equal(compactPlanRecommendation({ ...fresh, sales_cycle: { ...fresh.sales_cycle, pitched_plans: ["plan_2"] } }, "ok"), null);
   assert.equal(compactPlanRecommendation({ ...fresh, sales_cycle: { ...fresh.sales_cycle, explained_plans: ["plan_2"] } }, "ok"), null);
 });

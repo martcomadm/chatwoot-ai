@@ -19,7 +19,7 @@ test("mencionar CURP/NSS no es pedirlos: la respuesta de la IA ya no se descarta
 test("'Porfavor explíqueme…!!', 'Porfavor.' y 'Si.' tras la oferta reciben la explicación del plan", () => {
   const memory = { commercial_need: { weeks: true }, sales_cycle: { pitched_plans: ["plan_1"] }, ultima_respuesta_agente: "Gracias. Con lo que me cuentas, el Plan 1 es el que mejor se ajusta a lo que buscas. ¿Quieres que te explique cómo funciona?" };
   for (const text of ["Porfavor explíqueme…!!", "Porfavor.", "Si.", "Sí, por favor", "Explíqueme por favor"]) {
-    assert.match(contextualPlanExplanation(memory, text)?.reply || "", /El Plan 1 incluye/, text);
+    assert.match(contextualPlanExplanation(memory, text)?.reply || "", /el Plan 1 incluye/, text);
   }
 });
 

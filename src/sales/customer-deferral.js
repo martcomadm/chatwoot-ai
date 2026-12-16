@@ -210,7 +210,7 @@ const STRONG_DECLINE_RE = /\bno (?:quiero|deseo) (?:estar asegurad[oa]|asegurarm
 // 30-nov (#12485): "Prácticamente uno trabaja para ustedes, no gracias".
 const TRAILING_NO_THANKS_RE = /\bno,? (?:gracias|grasias)[ .!]*$/;
 const BARE_NO_RE = /^n[o]+(?:\s+(?:y muchas|gracias|grasias|muchas gracias|mil gracias))?$/;
-const START_OR_CALL_RE = /\b(?:iniciemos|iniciamos|iniciar tu tramite|comenzar con tu tramite|empezar tu tramite|te llame|te marquemos|te marcamos)\b/;
+const START_OR_CALL_RE = /\b(?:te aparto tu lugar y empezamos|tengo tu lugar listo|iniciemos|iniciamos|iniciar tu tramite|comenzar con tu tramite|empezar tu tramite|te llame|te marquemos|te marcamos)\b/;
 // "No es para mí, es para un tío / mi mamá" (28-nov, #12420): recibía "¿me cuentas qué es lo que buscas?".
 const THIRD_PARTY_RE = /\bno (?:es|era) para mi\b.{0,15}\b(?:es|era) para (?:mi|mis|un|una)\s+(\w+)/;
 // "No, me equivoqué, perdón" (caso real 24-oct): escribió por error.

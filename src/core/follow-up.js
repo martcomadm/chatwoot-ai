@@ -109,7 +109,8 @@ export function followUpMessage(memory = {}, step = 0) {
   const plan = planLabel(currentPlan(memory));
   if (plan) {
     return [
-      `¿Te quedó alguna duda sobre el ${plan}? Con gusto te la resuelvo.`,
+      // 16-dic: guía de voz de Mia.
+      `¿Te quedó alguna duda sobre el ${plan}? Aquí estoy para resolverla, sin prisa.`,
       `Hola de nuevo. ¿Te gustaría que iniciemos tu trámite con el ${plan}? Si tienes alguna duda, con gusto te la resuelvo.`,
       // 4-nov (punto 3): el último seguimiento ofrece una llamada; a mucha gente le es más fácil hablar que escribir.
       `¿Prefieres que un asesor te llame unos minutos y te explique el ${plan} con calma? Dime sí y a qué hora te queda bien, y te marcamos a este número.`,
@@ -290,7 +291,9 @@ export class FollowUpService {
         for (let k = Number(entry.sent || 0); k < 3 && !text; k++) {
           const candidate = followUpMessage(memory, k);
           if (candidate === null) break;
-          if (!used.has(candidate)) text = candidate;
+          // 16-dic: el 1er seguimiento cambió de redacción; quien ya recibió la anterior no lo recibe otra vez.
+          const legacy = candidate.replace("Aquí estoy para resolverla, sin prisa.", "Con gusto te la resuelvo.");
+          if (!used.has(candidate) && !used.has(legacy)) text = candidate;
         }
         if (!text) { this.store.remove(id); await this.record(id, "followup_cancelled", { reason: "not_applicable" }); continue; }
         // Pruebas A/B del menú del segundo seguimiento (4-nov).

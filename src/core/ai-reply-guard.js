@@ -11,7 +11,7 @@ const NEEDS_AUTHORIZED_RE = /\b(?:queda(?:\s+\w+){0,2}\s+confirmad[oa]|(?:esta|q
 // Afirmaciones que solo son ciertas con el alta vigente.
 const NEEDS_VALIDITY_RE = /\b(?:(?:tu|su)\s+alta\s+(?:ya\s+)?(?:esta|quedo|aparece)\s+vigente|ya\s+(?:estas|esta)\s+vigente)\b/;
 // Pregunta de cierre o de venta al final.
-const PUSH_QUESTION_RE = /\b(?:iniciemos|iniciamos|iniciar tu tramite|comenzar con tu tramite|empezar tu tramite|te explique como funciona|alguna duda sobre el plan|deseas comenzar|te gustaria que iniciemos|quieres que te explique)\b/;
+const PUSH_QUESTION_RE = /\b(?:iniciemos|iniciamos|iniciar tu tramite|comenzar con tu tramite|empezar tu tramite|te explique como funciona|te cuento como funciona|te aparto tu lugar y empezamos|tengo tu lugar listo|alguna duda sobre el plan|deseas comenzar|te gustaria que iniciemos|quieres que te explique)\b/;
 
 const CLOSED_FALLBACK = "De acuerdo. Cuando quieras continuar, escríbeme por aquí.";
 

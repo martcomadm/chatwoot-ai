@@ -45,8 +45,8 @@ test("del anuncio a iniciar: sin pedir nombre, edad ni actividad", async () => {
   const need = await c.say("No");
   assert.match(need, /servicio médico, seguir cotizando semanas o también aportar a AFORE e INFONAVIT\?/);
   assert.doesNotMatch(need, /nombre/);
-  assert.match(await c.say("Servicio médico"), /Plan 1.*¿Quieres que te explique cómo funciona\?/s);
-  assert.match(await c.say("Si"), /¿Quieres que iniciemos tu trámite/);
+  assert.match(await c.say("Servicio médico"), /Plan 1.*¿Te cuento cómo funciona\?/s);
+  assert.match(await c.say("Si"), /¿Te aparto tu lugar y empezamos/);
   assert.match(await c.say("Ok"), /CURP/);
   assert.equal(c.state.memory.sales_cycle.authorized, true);
   assert.ok(!c.state.ai.some(p => ["nombre", "edad", "actividad"].includes(p?.question_key)));

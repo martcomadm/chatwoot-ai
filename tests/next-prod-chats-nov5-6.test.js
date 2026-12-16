@@ -98,6 +98,6 @@ test("en el processor las respuestas nuevas salen tal cual (no las reescribe la 
   assert.match(await run("Que seguridad tengo que no me dan de baja después de pagar?", plan), /primero compruebas y después pagas/);
   assert.match(await run("Debo aportar $1,100 al mes y con eso cubre el servicio médico y aporte al afore?", plan), /no incluye aportaciones a AFORE/);
   assert.match(await run("Y los pagos al IMSS lo aria yo directo al seguro", plan), /tú no le pagas directo al IMSS/);
-  assert.match(await run("Si porfsvor", { ...plan, ultima_respuesta_agente: "Gracias. Con lo que me cuentas, el Plan 1 es el que mejor se ajusta a lo que buscas. ¿Quieres que te explique cómo funciona?", sales_cycle: { recommended_plan: "plan_1" } }), /^Claro\. El Plan 1 incluye/);
+  assert.match(await run("Si porfsvor", { ...plan, ultima_respuesta_agente: "Gracias. Con lo que me cuentas, el Plan 1 es el que mejor se ajusta a lo que buscas. ¿Quieres que te explique cómo funciona?", sales_cycle: { recommended_plan: "plan_1" } }), /^Te explico rápido: el Plan 1 incluye/);
   assert.match(await run("Me interesa mucho \nPero necesito estar dado de alta antes de este lunes porque tengo citas pendientes \nEn qu3 tiempo estaría vigente en el IMSS", { presentacion_realizada: true, ultima_respuesta_agente: "¿Sigues por aquí?" }), /la iniciamos de inmediato/);
 });

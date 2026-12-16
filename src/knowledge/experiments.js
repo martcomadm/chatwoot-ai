@@ -18,6 +18,11 @@ const PLAN1 = { sales_cycle: { recommended_plan: "plan_1", explained_plans: ["pl
 
 export const CLOSE_DEFAULT = "¿Quieres que iniciemos tu trámite?";
 // Versión B del cierre: pide un paso pequeño y concreto (la CURP) y quita el riesgo de pagar.
+// 16-dic: guía de voz de Mia aprobada por el equipo. Se prueban A/B la presentación, la objeción de precio y el 2º
+// seguimiento; lo demás se cambió directo.
+export const OPENING_VOICE_B = "Qué gusto que nos escribas. Te ayudo a tener servicio médico del IMSS y a seguir sumando semanas cotizadas, y para iniciar no pagas nada hasta que tu alta esté vigente. Para orientarte mejor, ¿actualmente cuentas con IMSS?";
+export const PRICE_VOICE_B = "Te entiendo, es una decisión importante. {plan} cuesta {precio}; es precio fijo y no manejamos descuentos. Para que lo compares: desde el 1 de enero de 2027, a quien no está afiliado el IMSS le cobra $1,441 por una sola consulta de medicina familiar y $1,955 por una de especialidad; con el plan tienes la atención del IMSS por tu mensualidad. Y con nosotros primero compruebas tu alta y después pagas: llevamos 5 años y más de 5,000 clientes afiliados en toda la República. Si prefieres pensarlo con calma, aquí estoy; ¿o te cuento qué incluye?";
+export const FOLLOWUP_VOICE_B = "Hola de nuevo. Tengo tu lugar listo para iniciar con {plan}, y recuerda que no pagas nada hasta que tu alta esté vigente. ¿Arrancamos? Si prefieres pensarlo con calma, también está bien.";
 export const CLOSE_CURP_B = "Para apartarte un lugar solo necesito tu CURP: con eso empiezo tu trámite hoy, y tú compruebas tu alta en el IMSS antes de pagar. ¿Me la compartes?";
 
 // Mensajes que se pueden probar. "required" son frases que Mia necesita para seguir el flujo.
@@ -32,7 +37,8 @@ export const SLOTS = Object.freeze({
   "ad_opening:pension": { group: "Aperturas", label: "Apertura del anuncio \"seguir sumando para pensión\"", defaultText: AD_OPENINGS.pension, required: ["en qué año empezaste a cotizar"] },
   "ad_opening:no_imss": { group: "Aperturas", label: "Apertura del anuncio \"no cuento con IMSS\"", defaultText: AD_OPENINGS.no_imss, required: [] },
   // Cierre
-  "contextual_plan_explanation": { group: "Cierre", label: "Cierre después de explicar el plan", defaultText: CLOSE_DEFAULT, required: [] },
+  // 16-dic: la explicación del plan cierra con "¿Te aparto tu lugar y empezamos?" (alternates: otros cierres del mismo tipo).
+  "contextual_plan_explanation": { group: "Cierre", label: "Cierre después de explicar el plan", defaultText: CLOSE_DEFAULT, alternates: ["¿Te aparto tu lugar y empezamos?"], required: [] },
   // Objeciones
   "price_objection": { group: "Objeciones", label: "Objeción de precio (\"está caro\", \"¿descuento?\")", mode: "full", match: /^Entiendo que el precio sea importante para ti/, defaultText: priceObjectionDecision(PLAN1, "esta caro")?.reply || "", required: [] },
   "direct:other_price": { group: "Objeciones", label: "Compara con otro precio (\"me ofrecieron más barato\")", defaultText: answer("other_price"), required: [] },
@@ -50,7 +56,7 @@ export const SLOTS = Object.freeze({
   "direct:what_is_martcom": { group: "Dudas frecuentes", label: "\"¿Qué es MARTCOM?\"", defaultText: answer("what_is_martcom"), required: [] },
   "direct:still_covered": { group: "Dudas frecuentes", label: "Ya tiene vigencia con otro gestor", defaultText: answer("still_covered"), required: [SCHEDULE_OFFER_MARK] },
   // Seguimientos
-  "followup:plan:0": { group: "Seguimientos", label: "1er seguimiento (20 min) a quien ya vio el plan", mode: "full", match: /^¿Te quedó alguna duda sobre el Plan [12]\? Con gusto te la resuelvo\.$/, defaultText: "¿Te quedó alguna duda sobre el Plan 1? Con gusto te la resuelvo.", required: [] },
+  "followup:plan:0": { group: "Seguimientos", label: "1er seguimiento (20 min) a quien ya vio el plan", mode: "full", match: /^¿Te quedó alguna duda sobre el Plan [12]\? (?:Con gusto te la resuelvo|Aquí estoy para resolverla, sin prisa)\.$/, defaultText: "¿Te quedó alguna duda sobre el Plan 1? Con gusto te la resuelvo.", required: [] },
   "followup:plan:1": { group: "Seguimientos", label: "2º seguimiento (3 h) a quien ya vio el plan", mode: "full", match: /^Hola de nuevo\. ¿Te gustaría que iniciemos tu trámite con el Plan [12]\?/, defaultText: "Hola de nuevo. ¿Te gustaría que iniciemos tu trámite con el Plan 1? Si tienes alguna duda, con gusto te la resuelvo.", required: [] },
   "followup:plan:2": { group: "Seguimientos", label: "3er seguimiento (20 h): ofrece la llamada", mode: "full", match: /^¿Prefieres que un asesor te llame unos minutos y te explique el Plan [12] con calma\?/, defaultText: "¿Prefieres que un asesor te llame unos minutos y te explique el Plan 1 con calma? Dime sí y a qué hora te queda bien, y te marcamos a este número.", required: [CALL_OFFER_MARK] },
   "followup:menu": { group: "Seguimientos", label: "Segundo seguimiento sin plan (menú numerado)", defaultText: NEED_MENU_TEXT, required: [NEED_MENU_MARK, "1", "2", "3"] },
@@ -163,18 +169,21 @@ export class ExperimentStore {
       const a = override ? fillPlaceholders(override, value, vars) : value;
       return { text: variant === "B" ? fillPlaceholders(exp.b_text, value, vars) : a, experiment: exp.id, variant };
     }
-    let prefix = "", suffix = "";
+    let prefix = "", suffix = "", ending = null;
     if (def.mode === "starts") {
       if (!value.startsWith(def.defaultText)) return null;
       suffix = value.slice(def.defaultText.length);
     } else {
       // Puede venir con el saludo antes ("¡Hola! Soy Mia de MARTCOM. " + texto).
-      if (!(value === def.defaultText || value.endsWith(` ${def.defaultText}`))) return null;
-      prefix = value.slice(0, value.length - def.defaultText.length);
+      ending = [def.defaultText, ...(def.alternates || [])].find(t => value === t || value.endsWith(` ${t}`));
+      if (!ending) return null;
+      prefix = value.slice(0, value.length - ending.length);
     }
     if (!exp) return { text: prefix + override + suffix, experiment: null };
     const variant = variantFor(exp.id, conversationId);
-    return { text: prefix + (variant === "B" ? exp.b_text : exp.a_text) + suffix, experiment: exp.id, variant };
+    // La versión A conserva un cierre alterno (16-dic: "¿Te aparto tu lugar y empezamos?") en vez del texto de origen.
+    const a = ending && ending !== def.defaultText ? ending : exp.a_text;
+    return { text: prefix + (variant === "B" ? exp.b_text : a) + suffix, experiment: exp.id, variant };
   }
 
   // Resultados desde las memorias: cada conversación guarda experiments[id] = { variant, at, replied_at }.

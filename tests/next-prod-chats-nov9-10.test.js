@@ -31,6 +31,6 @@ test("testimonios y respaldo; '¿qué nececito para los trámites?'; el plan que
   assert.equal(detectDirectRequest("Que seguridad tengo que no me dan de baja después de pagar?")?.answerKey, "drop_guarantee");
   assert.equal(detectDirectRequest("Okey yo les a visosi me conviene  que nececito para los tramites")?.answerKey, "requirements");
   const d = contextualPlanExplanation({ sales_cycle: { recommended_plan: "plan_1", pitched_plans: ["plan_1"] }, ultima_respuesta_agente: "Te recomiendo el Plan 1…" }, "Me interesa plan dos me das información x favor");
-  assert.match(d.reply, /^Claro\. El Plan 2/);
+  assert.match(d.reply, /^Te explico rápido: el Plan 2/);
   assert.match(contextualPlanExplanation({ sales_cycle: { recommended_plan: "plan_1", pitched_plans: ["plan_1"], infonavit_credit: true }, ultima_respuesta_agente: "x" }, "Me interesa plan dos me das información")?.reply || "Plan 1", /Plan 1/, "con crédito INFONAVIT el Plan 2 no aplica");
 });

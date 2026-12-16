@@ -35,7 +35,7 @@ test("Querétaro y Modalidad 40 reciben su respuesta", () => {
 
 test("'Me parece bien', 'Si y gracias' y 'Si, dame información' tras la oferta = explicar el plan", () => {
   const memory = { commercial_need: { weeks: true }, sales_cycle: { pitched_plans: ["plan_1"] }, ultima_respuesta_agente: "…el Plan 1 puede ser una opción… Si quieres, te explico cómo funciona y qué conviene revisar en tu caso antes de iniciar." };
-  for (const text of ["Me parece bien", "Si y gracias", "Si, dame información"]) assert.match(contextualPlanExplanation(memory, text)?.reply || "", /El Plan 1 incluye/, text);
+  for (const text of ["Me parece bien", "Si y gracias", "Si, dame información"]) assert.match(contextualPlanExplanation(memory, text)?.reply || "", /el Plan 1 incluye/, text);
   assert.equal(contextualPlanExplanation(memory, "Gracias"), null);
 });
 

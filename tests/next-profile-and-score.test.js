@@ -70,5 +70,5 @@ test("en el processor: la ficha se guarda y la explicación del plan cierra con 
   });
   await p.process(81, { ids: ["71"], webhookMessages: new Map([["71", message]]) });
   assert.equal(memory.profile.for_whom, "sus papás");
-  assert.match(sent[0], /^Claro\. El Plan 1 incluye.*Con tus 320 semanas en Ley 73, cada mes con nosotros te acerca a las 500 .* ¿Quieres que iniciemos tu trámite\?$/s);
+  assert.match(sent[0], /^Te explico rápido: el Plan 1 incluye.*Con tus 320 semanas en Ley 73, cada mes con nosotros te acerca a las 500 .* ¿Te aparto tu lugar y empezamos\?$/s);
 });

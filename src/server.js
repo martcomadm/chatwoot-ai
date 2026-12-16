@@ -27,7 +27,7 @@ import { ReactivationService } from "./operations/reactivation-service.js";
 import { TeamAnswerStore } from "./knowledge/team-answers.js";
 import { LearningInbox } from "./knowledge/learning-inbox.js";
 import { ReplyFeedbackStore } from "./knowledge/reply-feedback.js";
-import { ExperimentStore, CLOSE_CURP_B } from "./knowledge/experiments.js";
+import { ExperimentStore, CLOSE_CURP_B, OPENING_VOICE_B, PRICE_VOICE_B, FOLLOWUP_VOICE_B } from "./knowledge/experiments.js";
 import { AlertEscalation } from "./operations/alert-escalation.js";
 import { migrateOpenAiConfig, withModelFallback } from "./ai/model-migration.js";
 import { AD_OPENING_PENSION_B, AD_OPENING_NO_IMSS_B } from "./sales/ad-openings.js";
@@ -133,6 +133,11 @@ try {
   // 4-dic: se apaga. Con precio en el primer mensaje contestó el 47% (21 de 45) contra 68% de la apertura normal.
   experiments.retire({ slot: "progressive_opening", bText: OPENING_PRICE_B, by: { username: "mia", name: "Mia (automática)" } });
   experiments.seed({ slot: "ad_opening:no_imss", name: "Apertura \"no cuento con IMSS\": menú numerado", bText: AD_OPENING_NO_IMSS_B });
+  // 16-dic: guía de voz de Mia aprobada por el equipo. A = texto de antes, B = voz nueva (Operations → Respuestas de Mia
+  // → Pruebas A/B). Si ya hay otra prueba activa en ese tipo de mensaje, esta no se inicia.
+  experiments.seed({ slot: "progressive_opening", name: "Voz de Mia: presentación", bText: OPENING_VOICE_B });
+  experiments.seed({ slot: "price_objection", name: "Voz de Mia: objeción de precio", bText: PRICE_VOICE_B });
+  experiments.seed({ slot: "followup:plan:1", name: "Voz de Mia: 2º seguimiento", bText: FOLLOWUP_VOICE_B });
   const turnLock = new TurnLock(path.join(config.storage.dataDir, "turn-locks"));
   turnLock.prune();
   setInterval(() => turnLock.prune(), 6 * 60 * 60 * 1000).unref();

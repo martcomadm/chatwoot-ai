@@ -30,7 +30,7 @@ const WEAK_REPLIES = [
   /^¿Qué te interesa principalmente: servicio médico, semanas, INFONAVIT o AFORE\?$/,
 ];
 const isWeak = e => WEAK_SOURCES.test(String(e.details?.decision_source || "")) || WEAK_REPLIES.some(re => re.test(String(e.details?.reply || "").trim()));
-const CLOSE_RE = /iniciemos tu trámite|iniciamos tu trámite|apartarte un lugar|te aparto un lugar/;
+const CLOSE_RE = /iniciemos tu trámite|iniciamos tu trámite|apartarte un lugar|te aparto un lugar|te aparto tu lugar y empezamos|tengo tu lugar listo/;
 
 const SOURCE_LABELS = {
   contextual_plan_explanation: "Explicación del plan", compact_plan_recommendation: "Recomendación del plan", need_discovery: "Pregunta de necesidad",

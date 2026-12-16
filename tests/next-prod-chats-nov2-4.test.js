@@ -129,8 +129,8 @@ test("'Sip' a '¿Te gustaría que te explique cómo funciona…?' recibe la expl
   await c.say("Información y revisar mi caso con mi NSS");
   assert.match(await c.say("Aún estoy cotizando"), /te explique cómo funciona/);
   const r = await c.say("Sip");
-  assert.match(r, /^Claro\. El Plan 1 incluye/);
-  assert.match(r, /¿Quieres que iniciemos tu trámite\?$/);
+  assert.match(r, /^Te explico rápido: el Plan 1 incluye/);
+  assert.match(r, /¿Te aparto tu lugar y empezamos\?$/);
 });
 
 test("tras la recomendación corta, un 'sí' recibe la explicación completa, no el resumen", async () => {
@@ -138,7 +138,7 @@ test("tras la recomendación corta, un 'sí' recibe la explicación completa, no
   await c.say("¡Hola! Quiero más información");
   await c.say("No");
   await c.say("Servicio médico");
-  assert.match(await c.say("Si"), /^Claro\. El Plan 1 incluye.*\$480/s);
+  assert.match(await c.say("Si"), /^Te explico rápido: el Plan 1 incluye.*\$480/s);
 });
 
 // Punto 1 (4-nov): el segundo seguimiento ofrece un menú numerado; responder "2" sigue la venta.
@@ -170,7 +170,7 @@ test("del menú a iniciar: '2' → plan → explicación → sí", async () => {
   await c.say("¡Hola! Quiero más información");
   c.state.memory = { ...c.state.memory, ultima_respuesta_agente: NEED_MENU_TEXT };
   assert.match(await c.say("2"), /Plan 1.*\$1,100/s);
-  assert.match(await c.say("Si"), /¿Quieres que iniciemos tu trámite\?$/);
+  assert.match(await c.say("Si"), /¿Te aparto tu lugar y empezamos\?$/);
   await c.say("Si");
   assert.equal(c.state.memory.sales_cycle.authorized, true);
 });
