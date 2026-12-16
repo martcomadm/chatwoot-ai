@@ -57,6 +57,12 @@ export class ChatwootApi {
       body: JSON.stringify({ content, message_type: "outgoing", private: false, template_params: { name, language, ...(category ? { category } : {}), processed_params: params } }),
     });
   }
+  // 16-dic: envíos a números nuevos (Admin → Envíos).
+  searchContacts(q) { return this.request(`/api/v1/accounts/${this.config.accountId}/contacts/search?${new URLSearchParams({ q: String(q), include_contacts: "true" })}`); }
+  contactConversations(id) { return this.request(`/api/v1/accounts/${this.config.accountId}/contacts/${id}/conversations`); }
+  createContact(body) { return this.request(`/api/v1/accounts/${this.config.accountId}/contacts`, { method: "POST", body: JSON.stringify(body) }); }
+  createContactInbox(contactId, body) { return this.request(`/api/v1/accounts/${this.config.accountId}/contacts/${contactId}/contact_inboxes`, { method: "POST", body: JSON.stringify(body) }); }
+  createConversation(body) { return this.request(`/api/v1/accounts/${this.config.accountId}/conversations`, { method: "POST", body: JSON.stringify(body) }); }
   getInbox(id) { return this.request(`/api/v1/accounts/${this.config.accountId}/inboxes/${id}`); }
   async sendMessageWithAttachment(id, content, attachment, isPrivate = false) {
     const form = new FormData();

@@ -1,3 +1,4 @@
+import { parsePhoneList, OUTREACH_TEMPLATE } from "./outreach/outreach-service.js";
 import { TEAM_NOTE_MAX, teamNoteContent, toConversationItems } from "./conversation-items.js";
 import { returnCaseToMia, moveCaseToArea, closeDeadCase, caseExpediente } from "./customer-service/case-actions.js";
 import { interveneConversation, releaseConversation, omitConversation, unomitConversation } from "./mia-intervention.js";
@@ -49,7 +50,7 @@ function saleView(sale, alertHours, { withEvents = true } = {}) {
 const PWA_DIR = new URL("./ui/pwa/", import.meta.url);
 const PWA_FILES = { "icon-192.png": "image/png", "icon-512.png": "image/png", "icon-180.png": "image/png", "manifest.webmanifest": "application/manifest+json", "alerta.mp3": "audio/mpeg", "favicon.ico": "image/x-icon", "favicon-32.png": "image/png", "favicon-16.png": "image/png" };
 
-export function createOperationsRouter({ config, saleStore, workflow, memories, inspectorEvents, buffer, users, sessions, settings, audit, notifier = null, push = null, chatwoot = null, selfSenders = null, customerService = null, miaConsole = null, templates = null, teamAnswers = null, learningInbox = null, replyFeedback = null, experiments = null, reactivation = null, weeklyReview = null, aiUsage = null }) {
+export function createOperationsRouter({ outreach = null, outreachStore = null, config, saleStore, workflow, memories, inspectorEvents, buffer, users, sessions, settings, audit, notifier = null, push = null, chatwoot = null, selfSenders = null, customerService = null, miaConsole = null, templates = null, teamAnswers = null, learningInbox = null, replyFeedback = null, experiments = null, reactivation = null, weeklyReview = null, aiUsage = null }) {
   const router = express.Router();
   const throttle = new LoginThrottle();
   const authenticate = createAuthenticator({ users, sessions, legacyToken: config.operations?.token || "" });
@@ -975,6 +976,37 @@ export function createOperationsRouter({ config, saleStore, workflow, memories, 
 
   // ── Admin ────────────────────────────────────────────────────────────────
   const admin = requireArea("admin");
+  // 16-dic: Envíos a números nuevos con la plantilla nuevaconversacion (solo Admin: la lista lleva teléfonos).
+  const chatwootConvUrl = id => config.chatwoot?.baseUrl && config.chatwoot?.accountId ? `${config.chatwoot.baseUrl}/app/accounts/${config.chatwoot.accountId}/conversations/${id}` : null;
+  const outreachView = c => ({ ...c, summary: outreachStore.summary(c, { inspectorEvents }), items: c.items.map(i => ({ ...i, chatwoot_url: i.conversation_id ? chatwootConvUrl(i.conversation_id) : null })) });
+  router.get("/operations/api/admin/outreach", admin, async (_req, res) => {
+    if (!outreachStore) return res.status(503).json({ error: "Envíos no disponibles" });
+    let prefix = null; try { prefix = await outreach?.prefix?.(); } catch { prefix = null; }
+    res.json({ template: { name: OUTREACH_TEMPLATE.name, text: OUTREACH_TEMPLATE.text }, window: "9:00 a 19:00 (hora de CDMX)", prefix, campaigns: outreachStore.list().map(outreachView) });
+  });
+  router.post("/operations/api/admin/outreach/preview", admin, (req, res) => {
+    const parsed = parsePhoneList(req.body?.numbers || "");
+    res.json({ valid: parsed.items.length, invalid: parsed.invalid, duplicates: parsed.duplicates });
+  });
+  router.post("/operations/api/admin/outreach", admin, (req, res) => {
+    try {
+      if (!outreachStore) throw new Error("Envíos no disponibles");
+      const parsed = parsePhoneList(req.body?.numbers || "");
+      const c = outreachStore.create({ name: req.body?.name, perHour: req.body?.per_hour, items: parsed.items, invalid: parsed.invalid, duplicates: parsed.duplicates, by: actorOf(req.opsUser)?.name || req.opsUser?.username || null });
+      audit.record("outreach.created", actorOf(req.opsUser), { campaign_id: c.id, numbers: c.items.length, per_hour: c.per_hour });
+      res.json({ ok: true, campaign: outreachView(c) });
+    } catch (error) { fail(res, error); }
+  });
+  router.post("/operations/api/admin/outreach/:id/:action", admin, (req, res) => {
+    try {
+      const status = { pause: "paused", resume: "active", cancel: "cancelled" }[req.params.action];
+      if (!status) throw new Error("Acción no válida");
+      const c = outreachStore.setStatus(req.params.id, status);
+      audit.record(`outreach.${req.params.action}`, actorOf(req.opsUser), { campaign_id: c.id });
+      res.json({ ok: true, campaign: outreachView(c) });
+    } catch (error) { fail(res, error); }
+  });
+
   router.get("/operations/api/admin/users", admin, (_req, res) => res.json({ items: users.list(), areas: AREAS }));
   router.post("/operations/api/admin/users", admin, (req, res) => {
     try {

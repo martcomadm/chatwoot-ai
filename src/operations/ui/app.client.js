@@ -1424,7 +1424,7 @@ function drawSupervision(view) {
 // ── Admin ──────────────────────────────────────────────────────────────
 async function renderAdmin(view) {
   view.style.setProperty("--area", areaVar("admin"));
-  const tabs = [["users", "Usuarios"], ["audit", "Bitácora"], ["settings", "Configuración"]];
+  const tabs = [["users", "Usuarios"], ["audit", "Bitácora"], ["settings", "Configuración"], ["outreach", "Envíos"]];
   if (state.me.can.lab) tabs.push(["lab", "Laboratorio"]);
   // 17-nov: la versión ya no se muestra en el menú; solo aquí en Admin, para comprobar que el despliegue quedó.
   view.innerHTML = `${pageHead("admin", "Admin", AREA_INTRO.admin, state.me.build ? `<p class="muted small" style="margin:0">Versión desplegada: ${esc(state.me.build)}</p>` : "")}
@@ -1435,6 +1435,65 @@ async function renderAdmin(view) {
   if (state.adminTab === "audit") return renderAudit(body);
   if (state.adminTab === "settings") return renderSettings(body);
   if (state.adminTab === "lab") return renderLab(body);
+  if (state.adminTab === "outreach") return renderOutreach(body);
+}
+
+// 16-dic: Envíos a números nuevos. Mia manda la plantilla nuevaconversacion y, cuando contestan, sigue la venta.
+const OUTREACH_STATUS = { active: "Enviando", paused: "En pausa", cancelled: "Cancelado", done: "Terminado" };
+const OUTREACH_ITEM = { pending: "Pendiente", sent: "Enviado", existing: "Ya tenía conversación", failed: "Error" };
+async function renderOutreach(body) {
+  const data = await run(() => api("/operations/api/admin/outreach"));
+  if (!data) { body.innerHTML = `<div class="empty">No se pudieron cargar los envíos.</div>`; return; }
+  const rows = data.campaigns.map(c => {
+    const s = c.summary;
+    const actions = [
+      c.status === "active" ? `<button class="btn" data-outreach-act="pause" data-id="${esc(c.id)}">Pausar</button>` : "",
+      c.status === "paused" ? `<button class="btn" data-outreach-act="resume" data-id="${esc(c.id)}">Reanudar</button>` : "",
+      ["active", "paused"].includes(c.status) ? `<button class="btn danger" data-outreach-act="cancel" data-id="${esc(c.id)}">Cancelar</button>` : "",
+    ].join(" ");
+    const items = c.items.map(i => `<tr><td class="mono">${esc(i.phone10)}</td><td>${esc(i.name || "")}</td><td>${esc(OUTREACH_ITEM[i.status] || i.status)}${i.error ? `<div class="muted small">${esc(i.error)}</div>` : ""}</td><td>${i.chatwoot_url ? `<a href="${esc(i.chatwoot_url)}" target="_blank" rel="noopener">Chat ${esc(i.conversation_id)}</a>` : ""}</td></tr>`).join("");
+    return `<div class="block" style="margin-top:12px">
+      <div class="toolbar" style="margin:0;justify-content:space-between"><div><strong>${esc(c.name)}</strong> <span class="tag">${esc(OUTREACH_STATUS[c.status] || c.status)}</span>
+        <div class="muted small">${esc(c.id)} · ${esc(dateTime(c.created_at))}${c.created_by ? ` · ${esc(c.created_by)}` : ""} · ${esc(c.per_hour)} por hora</div></div><div>${actions}</div></div>
+      ${c.last_error ? `<div class="notice bad" style="margin-top:8px">${esc(c.last_error)}</div>` : ""}
+      <table class="table" aria-label="Resumen del envío ${esc(c.name)}" style="margin-top:8px"><thead><tr><th>Enviados</th><th>Respondieron</th><th>Pendientes</th><th>Ya tenían conversación</th><th>Con error</th><th>No válidos</th></tr></thead>
+        <tbody><tr><td>${s.sent} de ${s.total}</td><td><strong>${s.replied}</strong></td><td>${s.pending}</td><td>${s.existing}</td><td>${s.failed}</td><td>${s.invalid}${s.duplicates ? ` (+${s.duplicates} repetidos)` : ""}</td></tr></tbody></table>
+      <details style="margin-top:8px"><summary>Ver números</summary><table class="table"><thead><tr><th>Número</th><th>Nombre</th><th>Estado</th><th>Conversación</th></tr></thead><tbody>${items}</tbody></table></details>
+    </div>`;
+  }).join("");
+  body.innerHTML = `<div class="block" style="max-width:760px">
+      <h2>Mandar plantilla a números nuevos</h2>
+      <p>Mia crea la conversación en Chatwoot, manda la plantilla <strong>${esc(data.template.name)}</strong> y, cuando el cliente contesta, sigue con la venta. Envía de ${esc(data.window)}, al ritmo que elijas. A quien ya tiene conversación no se le manda nada, y quien no contesta no recibe nada más.</p>
+      <div class="notice" style="margin:8px 0">${esc(data.template.text)}</div>
+      <form id="outreach-form">
+        <label class="field"><span>Nombre del envío</span><input class="input" name="name" maxlength="80" placeholder="Ej. Base diciembre"></label>
+        <label class="field"><span>Números: uno por línea, 10 dígitos (puede llevar +52). Nombre opcional después de una coma.</span><textarea class="input mono" name="numbers" rows="8" required placeholder="5512345678&#10;5598765432, Rosa"></textarea></label>
+        <label class="field" style="max-width:220px"><span>¿Cuántos por hora?</span><select class="input" name="per_hour">${[10, 20, 30, 50, 100].map(n => `<option value="${n}" ${n === 30 ? "selected" : ""}>${n} por hora</option>`).join("")}</select></label>
+        <button class="btn primary" style="--area:${areaVar("admin")};margin-top:8px">Revisar y enviar</button>
+      </form>
+      ${data.prefix ? `<p class="muted small" style="margin-top:8px">Formato de celulares: ${esc(data.prefix)} + 10 dígitos, igual que los contactos que ya existen en Chatwoot.</p>` : ""}
+    </div>
+    <h2 style="margin-top:20px">Envíos</h2>
+    ${rows || `<div class="empty">Todavía no hay envíos.</div>`}`;
+  document.getElementById("outreach-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.target;
+    const payload = { name: form.name.value, numbers: form.numbers.value, per_hour: Number(form.per_hour.value) };
+    const check = await run(() => api("/operations/api/admin/outreach/preview", { method: "POST", body: { numbers: payload.numbers } }));
+    if (!check) return;
+    if (!check.valid) return toast("La lista no tiene números válidos", "bad");
+    const hours = Math.ceil(check.valid / payload.per_hour);
+    const ok = await ask({ title: `Mandar plantilla a ${check.valid} números`, text: `Se mandará <strong>${esc(data.template.name)}</strong> a ${check.valid} números, ${payload.per_hour} por hora (unas ${hours} h de envío, de ${esc(data.window)}).${check.invalid.length ? `<br>No válidos (no se mandan): ${check.invalid.length}: <span class="mono">${esc(check.invalid.slice(0, 10).join(", "))}${check.invalid.length > 10 ? "…" : ""}</span>` : ""}${check.duplicates ? `<br>Repetidos: ${check.duplicates}.` : ""}`, confirm: "Enviar", area: "admin" });
+    if (!ok) return;
+    const done = await run(() => api("/operations/api/admin/outreach", { method: "POST", body: payload }), "Envío creado");
+    if (done) renderOutreach(body);
+  });
+  body.querySelectorAll("[data-outreach-act]").forEach(button => button.addEventListener("click", async () => {
+    const act = button.dataset.outreachAct;
+    if (act === "cancel" && !(await ask({ title: "Cancelar envío", text: "Los números pendientes ya no recibirán la plantilla. Los ya enviados siguen con Mia.", confirm: "Cancelar envío", area: "admin" }))) return;
+    const done = await run(() => api(`/operations/api/admin/outreach/${encodeURIComponent(button.dataset.id)}/${act}`, { method: "POST" }), { pause: "Envío en pausa", resume: "Envío reanudado", cancel: "Envío cancelado" }[act]);
+    if (done) renderOutreach(body);
+  }));
 }
 
 function areaChips(keys) {

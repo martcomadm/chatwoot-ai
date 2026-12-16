@@ -24,6 +24,7 @@ import { PushStore } from "./operations/notifications/push-store.js";
 import { OpsNotifier } from "./operations/notifications/ops-notifier.js";
 import { ColdLeadAlerts } from "./operations/cold-lead-alerts.js";
 import { ReactivationService } from "./operations/reactivation-service.js";
+import { OutreachStore, OutreachService } from "./operations/outreach/outreach-service.js";
 import { TeamAnswerStore } from "./knowledge/team-answers.js";
 import { LearningInbox } from "./knowledge/learning-inbox.js";
 import { ReplyFeedbackStore } from "./knowledge/reply-feedback.js";
@@ -187,6 +188,10 @@ try {
   // Reactivación de prospectos con plantillas aprobadas (5-nov). Apagada hasta encenderla en Operations.
   const reactivation = new ReactivationService({ memories, inspectorEvents, templates, chatwoot, settings: opsSettings, miaAgentId: config.chatwoot.agentId, selfSenders, isOpen: now => processor.inSchedule(now) });
   reactivation.start();
+  // 16-dic: Envíos a números nuevos (Admin → Envíos). OUTREACH_MX_PREFIX (+52 o +521) fija el formato si hace falta.
+  const outreachStore = new OutreachStore(path.join(config.storage.dataDir, "outreach-campaigns.json"));
+  const outreach = new OutreachService({ store: outreachStore, chatwoot, templates, memories, inboxId: config.chatwoot.inboxId, miaAgentId: config.chatwoot.agentId, mxPrefix: process.env.OUTREACH_MX_PREFIX || null, logger: { error: (code, data) => console.error("NEXT Envíos:", code, data?.error || "") } });
+  outreach.start();
   // Al abrir, Mia retoma uno por uno los chats que escribieron fuera de horario.
   if (followUps) {
     followUps.isOpen = now => processor.inSchedule(now);
@@ -276,7 +281,7 @@ try {
   // Aprendizaje semanal (9-nov): cada lunes 8:00 revisa la semana y propone respuestas a Supervisión.
   const weeklyReview = new WeeklyReviewService({ file: path.join(config.storage.dataDir, "mia-weekly-reviews.json"), memories, inspectorEvents, learningInbox, ai, experiments, notifier: opsNotifier });
   weeklyReview.start();
-  app.use(createOperationsRouter({ config, saleStore, workflow, memories, inspectorEvents, buffer, users: opsUsers, sessions: opsSessions, settings: opsSettings, audit: opsAudit, notifier: opsNotifier, push: opsPush, chatwoot, selfSenders, customerService, miaConsole, templates, teamAnswers, learningInbox, replyFeedback, experiments, reactivation, weeklyReview, aiUsage: () => ai.usage() }));
+  app.use(createOperationsRouter({ outreach, outreachStore, config, saleStore, workflow, memories, inspectorEvents, buffer, users: opsUsers, sessions: opsSessions, settings: opsSettings, audit: opsAudit, notifier: opsNotifier, push: opsPush, chatwoot, selfSenders, customerService, miaConsole, templates, teamAnswers, learningInbox, replyFeedback, experiments, reactivation, weeklyReview, aiUsage: () => ai.usage() }));
   app.use(createRouter({ config, memories, buffer, inspectorEvents, handoffRotation, operationsConfig, chatwoot, miaConsole }));
 
   app.listen(config.port, "0.0.0.0", () => {

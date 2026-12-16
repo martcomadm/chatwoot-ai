@@ -7,6 +7,9 @@
 // Utility = avisos de un trámite en curso (documentos, pagos, vigencia).
 
 export const TEMPLATE_CATALOG = Object.freeze([
+  // ── Números nuevos (Admin → Envíos, 16-dic) ──
+  { name: "nuevaconversacion", sid: "HX742e5d87d971e422c7ccbd2cbba20423", category: "utility", use: "outreach",
+    text: "Hola, te contactamos de Afiliaciones Martcom para darte información sobre el servicio del IMSS." },
   // ── Reactivar prospectos (Marketing) ──
   // Seguimiento fuera de la ventana de 24 h y día 2 de reactivación (6-nov: reemplaza a seguimiento3).
   { name: "seguimiento4", sid: "HXbb7b78a42d083028366c2f38e75f7dac", category: "marketing", use: "reactivation",
