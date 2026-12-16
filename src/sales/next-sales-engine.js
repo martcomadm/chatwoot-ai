@@ -132,6 +132,8 @@ export function detectPlanPreference(text) {
 export function detectAuthorization(text) {
   const value = norm(text);
   if (!value || hasAny(value, PAUSE_PATTERNS) || negatesCommitment(value)) return false;
+  // 16-dic (#13201): "Dejé de cotizar y quiero continuar." (texto del anuncio, repetido) es seguir cotizando, no aceptar.
+  if (/\bde cotizar,? y (?:quiero|deseo) (?:continuar|seguir)\b/.test(value)) return false;
   return hasAny(value, AUTHORIZATION_PATTERNS);
 }
 

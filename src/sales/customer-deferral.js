@@ -44,7 +44,10 @@ const LATER_RE = [
   /\b(?:estoy|ando|voy)\s+de\s+viaje\b|\bcuando\s+(?:regrese|vuelva|llegue a casa|este de regreso)\b|\b(?:le|te|les)\s+resuelvo\s+(?:luego|despues|mas tarde|en un rato)\b/,
   /\b(?:yo )?(?:le|les|los|las|te) (?:aviso|abiso|escribo|contacto|marco|busco|confirmo)\b/,
   /\bcuando (?:yo )?(?:pueda|tenga|junte|me paguen|cobre|lo tenga|tenga el dinero)\b/,
-  /\b(?:mas adelante|despues (?:le|les|te) (?:escribo|aviso)|luego (?:le|les|te) (?:escribo|aviso)|otro dia)\b/,
+  // 16-dic (#13227): "más adelante tuve IMSS" cuenta su historia, no pospone.
+  /\bmas adelante\b(?!\s+(?:tuve|trabaje|cotice|estuve|entre|empece|me dieron|me dio|fue|fui|hubo|tenia|me dio de alta|me afiliaron))|\b(?:despues (?:le|les|te) (?:escribo|aviso)|luego (?:le|les|te) (?:escribo|aviso)|otro dia)\b/,
+  // 16-dic (#13190): "Deme la oportunidad, ya está por terminar el año", "dame chance".
+  /\b(?:deme|dame|denme|deja(?:me)?|dejeme)\s+(?:la\s+)?(?:oportunidad|chance|chanse|chancecito|oportunidad de pensarlo)\b/,
   /\blo (?:voy a pensar|pienso|consulto|platico|reviso|checo|analizo)\b/,
   /\b(?:dej[ae]me|deja|deje|dejeme)\s+(?:lo\s+)?(?:platico|platicar|consulto|consultar|comento|comentar|hablo|hablar)\b|\b(?:lo\s+)?(?:platico|consulto|comento|hablo)\s+con\s+(?:mi|mis)\s+(?:esposo|esposa|pareja|familia|hijos?|hijas?|marido|senora|mama|papa)\b/,
   /\b(?:yo\s+)?(?:me|nos)\s+(?:comunicaria|comunicariamos|comunico|comunicamos|pongo en contacto|reporto)\s+con\s+(?:ustedes|usted|contigo|ella|el)\b|\b(?:aun|todavia)\s+no\s+(?:he|eh|e|hemos)\s+(?:hablado|platicado|consultado|decidido)\b/,
