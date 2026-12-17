@@ -49,6 +49,10 @@ export function specializedAdviceHandoff(text="", memory={}){
   // 16-dic (#13220): después de explicarle cómo sacar su Constancia de Semanas Cotizadas dice que le marca error: lo
   // revisa el equipo con su CURP (puede ser un NSS duplicado o sin asignar).
   if(/constancia de semanas cotizadas/i.test(String(memory?.ultima_respuesta_agente||"")) && /\b(?:error|no me deja|no (?:me )?sale|no (?:me )?aparece|no puedo|me marca|me sale (?:que|un))\b/.test(v)) return {reason:"No puede descargar su Constancia de Semanas Cotizadas (marca error): revisar su NSS con su CURP.",kind:"specialized_nss_unification"};
+  // 17-dic (#13266, #13255): "no he podido pensionarme" (perdió sus papeles) y "el IMSS se niega a reconocerme esas
+  // semanas": recibían los requisitos de afiliación. Lo revisa el equipo.
+  if(/\bno\s+(?:he|e|eh|hemos)\s+podido\s+(?:pensionarme|jubilarme|pensionarnos|tramitar mi pension|sacar mi pension)\b|\bno\s+me\s+(?:han\s+)?(?:quieren|quisieron|han querido)\s+(?:pensionar|dar (?:la|mi) pension)\b/.test(v)) return {reason:"No ha podido pensionarse: requiere revisión de su caso.",kind:"specialized_pension"};
+  if(/\b(?:se niegan|no quieren|no me quieren|se negaron|no me quisieron)\s+(?:a\s+)?reconoc\w*|\breconoc\w*\s+(?:esos|mis|los)\s+(?:periodos|semanas|anos)\s+(?:trabajad\w*|cotizad\w*)/.test(v)) return {reason:"El IMSS no le reconoce semanas o periodos trabajados: requiere revisión de su caso.",kind:"specialized_pension"};
   if(pensionDenied) return {reason:"Al cliente le negaron la pensión: requiere revisión de su caso.",kind:"specialized_pension"};
   // 14-dic (#13129): trabaja y tiene IMSS, y pregunta si le pueden ayudar a jubilarse: Mia le repitió dos veces la
   // explicación general y le ofreció el plan; el cliente terminó insultando. Lo revisa una persona.

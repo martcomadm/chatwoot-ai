@@ -26,7 +26,8 @@ function fullYear(two, nowYear) {
 
 // Datos del caso en lo que escribió el cliente. Solo lo que dice explícitamente.
 export function parseCaseData(text = "", { now = new Date(), askedStartYear = false } = {}) {
-  const v = norm(text);
+  // 17-dic (#13252): "El 2001empece y dejé de cotizar el 2026": el año pegado al verbo se separa.
+  const v = norm(text).replace(/(\d)([a-z])/g, "$1 $2").replace(/([a-z])(\d)/g, "$1 $2");
   const nowYear = now.getFullYear();
   const START = "(?:empec\\w*|empez\\w*|empes\\w*|enpes\\w*|enpez\\w*|enpec\\w*|comenc\\w*|comenz\\w*|inici\\w*|me dieron de alta|me dio de alta|me afiliaron|entre a trabajar|cotice|cotize|trabaje)";
   const YEAR = "(?:19[4-9]\\d|20[0-2]\\d|'?[4-9]\\d|0\\d|1\\d|2[0-6])";
@@ -36,8 +37,13 @@ export function parseCaseData(text = "", { now = new Date(), askedStartYear = fa
   // 8-dic (#11350): "Empecé 1994 trabajé como 5 años y tengo como 25 sin cotizar" se leyó como 2025 ("como 25"):
   // un año de 4 cifras pegado al verbo manda, y "25 sin cotizar" no es un año.
   const startBare = v.match(new RegExp(`${START}\\s+(?:a\\s+(?:cotizar|trabajar)\\s+)?(19[4-9]\\d|20[0-2]\\d)\\b`));
+  // 17-dic (#13252): el año justo antes del verbo ("el 2001 empecé") manda; y "empecé… y dejé de cotizar el 2026" no
+  // toma el año de cuando dejó.
+  const startBefore = v.match(new RegExp(`\\b(19[4-9]\\d|20[0-2]\\d)\\s+(?:yo\\s+)?${START}`));
+  const crossesStop = startMatch && /\b(?:deje|dejo|deja|me dieron de baja|me salí|me sali)\b/.test(v.slice(v.indexOf(startMatch[0]), v.indexOf(startMatch[0]) + startMatch[0].length));
   if (startBare) startYear = Number(startBare[1]);
-  else if (startMatch && !new RegExp(`\\b${startMatch[1].replace("'", "")}\\s+sin\\b`).test(v)) startYear = fullYear(startMatch[1].replace("'", ""), nowYear);
+  else if (startBefore) startYear = Number(startBefore[1]);
+  else if (startMatch && !crossesStop && !new RegExp(`\\b${startMatch[1].replace("'", "")}\\s+sin\\b`).test(v)) startYear = fullYear(startMatch[1].replace("'", ""), nowYear);
   // "empecé a cotizar hace 36 años", "desde hace 36 años".
   const startAgo = v.match(new RegExp(`${START}[^.]{0,30}?\\b(?:desde\\s+)?hace\\s+(?:como\\s+|unos\\s+|mas de\\s+)?(\\d{1,2})\\s+anos`));
   if (!startYear && startAgo) startYear = nowYear - Number(startAgo[1]);

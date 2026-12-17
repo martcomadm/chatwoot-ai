@@ -11,6 +11,8 @@ function norm(value) {
 
 // "cuanto" aparece seguido como error de dedo de "cuento" ("no cuánto con dinero").
 const NO_MONEY_RE = [
+  // 17-dic (#13243, #13271): "estoy desempleado y no puedo hacer pagos", "te voy a quedar mal con el pago, ¿de dónde lo saco?".
+  /\bno puedo (?:hacer|realizar|cubrir|dar) (?:los |el |ningun |esos )?pagos?\b|\b(?:de donde|como) lo saco\b|\bte (?:voy a|vaya a) quedar mal con (?:el|los) pagos?\b/,
   // 15-dic (MART-20261213-00147): "Por el momento no tengo salario, solo del apoyo que da el gobierno y es cada 2 meses".
   /\b(?:por el momento|ahorita|por ahora|de momento|en este momento)\b.{0,20}\bno (?:tengo|cuento con) (?:salario|sueldo|ingresos?)\b/,
   /\b(?:solo|nada mas|unicamente|vivo)\b.{0,20}\b(?:apoyo|pension|beca)\b.{0,30}\b(?:gobierno|bienestar|adultos mayores)\b/,

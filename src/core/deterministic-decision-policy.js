@@ -22,6 +22,8 @@ export const FACT_LOCKED_TYPES = new Set([
   // 14-dic: ya cotiza en su trabajo y pregunta si le perjudica.
   "already_insured_ok",
   "weeks_per_month",
+  // 17-dic: pasos, tiempo y costo en una sola pregunta.
+  "process_and_price",
   "pension_in_process",
   "pension_not_paid",
   "credit_payment", "advice_cost", "afore_withdrawal", "business_hours", "infonavit_credit_eligibility", "afore_statement", "pension_already_granted",
