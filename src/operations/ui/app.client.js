@@ -1451,14 +1451,17 @@ async function renderOutreach(body) {
       c.status === "paused" ? `<button class="btn" data-outreach-act="resume" data-id="${esc(c.id)}">Reanudar</button>` : "",
       ["active", "paused"].includes(c.status) ? `<button class="btn danger" data-outreach-act="cancel" data-id="${esc(c.id)}">Cancelar</button>` : "",
     ].join(" ");
-    const items = c.items.map(i => `<tr><td class="mono">${esc(i.phone10)}</td><td>${esc(i.name || "")}</td><td>${esc(OUTREACH_ITEM[i.status] || i.status)}${i.error ? `<div class="muted small">${esc(i.error)}</div>` : ""}</td><td>${i.chatwoot_url ? `<a href="${esc(i.chatwoot_url)}" target="_blank" rel="noopener">Chat ${esc(i.conversation_id)}</a>` : ""}</td></tr>`).join("");
+    // 18-dic: los que respondieron van primero, con la hora y su primer mensaje.
+    const ordered = [...c.items].sort((a, b) => (b.replied ? 1 : 0) - (a.replied ? 1 : 0) || (a.replied ? String(a.replied_at).localeCompare(String(b.replied_at)) : 0));
+    const itemRow = i => `<tr data-replied="${i.replied ? "1" : "0"}"><td class="mono">${esc(i.phone10)}</td><td>${esc(i.name || "")}</td><td>${i.replied ? `<span class="tag ok">Respondió</span> <span class="muted small">${esc(dateTime(i.replied_at))}</span>${i.reply_text ? `<div class="small">“${esc(i.reply_text)}”</div>` : ""}` : esc(OUTREACH_ITEM[i.status] || i.status)}${i.error ? `<div class="muted small">${esc(i.error)}</div>` : ""}</td><td>${i.chatwoot_url ? `<a href="${esc(i.chatwoot_url)}" target="_blank" rel="noopener">Chat ${esc(i.conversation_id)}</a>` : ""}</td></tr>`;
+    const items = ordered.map(itemRow).join("");
     return `<div class="block" style="margin-top:12px">
       <div class="toolbar" style="margin:0;justify-content:space-between"><div><strong>${esc(c.name)}</strong> <span class="tag">${esc(OUTREACH_STATUS[c.status] || c.status)}</span>
         <div class="muted small">${esc(c.id)} · ${esc(dateTime(c.created_at))}${c.created_by ? ` · ${esc(c.created_by)}` : ""} · ${esc(c.per_hour)} por hora</div></div><div>${actions}</div></div>
       ${c.last_error ? `<div class="notice bad" style="margin-top:8px">${esc(c.last_error)}</div>` : ""}
       <table class="table" aria-label="Resumen del envío ${esc(c.name)}" style="margin-top:8px"><thead><tr><th>Enviados</th><th>Respondieron</th><th>Pendientes</th><th>Ya tenían conversación</th><th>Con error</th><th>No válidos</th></tr></thead>
         <tbody><tr><td>${s.sent} de ${s.total}</td><td><strong>${s.replied}</strong></td><td>${s.pending}</td><td>${s.existing}</td><td>${s.failed}</td><td>${s.invalid}${s.duplicates ? ` (+${s.duplicates} repetidos)` : ""}</td></tr></tbody></table>
-      <details style="margin-top:8px"><summary>Ver números</summary><table class="table"><thead><tr><th>Número</th><th>Nombre</th><th>Estado</th><th>Conversación</th></tr></thead><tbody>${items}</tbody></table></details>
+      <details style="margin-top:8px"${s.replied ? " open" : ""}><summary>Ver números</summary>${s.replied ? `<label class="small" style="display:block;margin:6px 0"><input type="checkbox" data-outreach-only-replied> Solo los que respondieron (${s.replied})</label>` : ""}<table class="table"><thead><tr><th>Número</th><th>Nombre</th><th>Estado</th><th>Conversación</th></tr></thead><tbody>${items}</tbody></table></details>
     </div>`;
   }).join("");
   body.innerHTML = `<div class="block" style="max-width:760px">
@@ -1488,6 +1491,9 @@ async function renderOutreach(body) {
     const done = await run(() => api("/operations/api/admin/outreach", { method: "POST", body: payload }), "Envío creado");
     if (done) renderOutreach(body);
   });
+  body.querySelectorAll("[data-outreach-only-replied]").forEach(box => box.addEventListener("change", () => {
+    box.closest("details").querySelectorAll("tr[data-replied]").forEach(row => { row.hidden = box.checked && row.dataset.replied !== "1"; });
+  }));
   body.querySelectorAll("[data-outreach-act]").forEach(button => button.addEventListener("click", async () => {
     const act = button.dataset.outreachAct;
     if (act === "cancel" && !(await ask({ title: "Cancelar envío", text: "Los números pendientes ya no recibirán la plantilla. Los ya enviados siguen con Mia.", confirm: "Cancelar envío", area: "admin" }))) return;

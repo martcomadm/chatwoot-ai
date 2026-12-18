@@ -978,7 +978,10 @@ export function createOperationsRouter({ outreach = null, outreachStore = null, 
   const admin = requireArea("admin");
   // 16-dic: Envíos a números nuevos con la plantilla nuevaconversacion (solo Admin: la lista lleva teléfonos).
   const chatwootConvUrl = id => config.chatwoot?.baseUrl && config.chatwoot?.accountId ? `${config.chatwoot.baseUrl}/app/accounts/${config.chatwoot.accountId}/conversations/${id}` : null;
-  const outreachView = c => ({ ...c, summary: outreachStore.summary(c, { inspectorEvents }), items: c.items.map(i => ({ ...i, chatwoot_url: i.conversation_id ? chatwootConvUrl(i.conversation_id) : null })) });
+  const outreachView = c => {
+    const replies = outreachStore.replies(c, { inspectorEvents });
+    return { ...c, summary: outreachStore.summary(c, { inspectorEvents }), items: c.items.map((i, n) => ({ ...i, ...replies[n], chatwoot_url: i.conversation_id ? chatwootConvUrl(i.conversation_id) : null })) };
+  };
   router.get("/operations/api/admin/outreach", admin, async (_req, res) => {
     if (!outreachStore) return res.status(503).json({ error: "Envíos no disponibles" });
     let prefix = null; try { prefix = await outreach?.prefix?.(); } catch { prefix = null; }

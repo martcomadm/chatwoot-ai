@@ -122,6 +122,22 @@ test("el resumen cuenta quién respondió (mensaje del cliente después del env�
   assert.equal(s.replied, 1);
 });
 
+test("cada número dice si respondió, cuándo y qué escribió primero (18-dic)", () => {
+  const store = new OutreachStore(tmp());
+  const c = store.create({ name: "x", perHour: 10, items: parsePhoneList("5512345678\n5598765432\n5511112222").items });
+  store.updateItem(c.id, 0, { status: "sent", conversation_id: 9101, at: "2026-12-17T15:30:00Z" });
+  store.updateItem(c.id, 1, { status: "sent", conversation_id: 9102, at: "2026-12-17T15:31:00Z" });
+  const events = { get: id => id === 9101 ? [
+    { timestamp: "2026-12-17T16:05:00Z", type: "ai_reply_sent", details: { customer_text: "Cuánto cuesta", customer_at: "2026-12-17T16:04:00Z" } },
+    { timestamp: "2026-12-17T16:00:00Z", type: "ai_reply_sent", details: { customer_text: "Hola, sí me interesa", customer_at: "2026-12-17T15:59:00Z" } },
+  ] : id === 9102 ? [{ timestamp: "2026-12-17T15:00:00Z", type: "ai_reply_sent", details: { customer_text: "antes del envío", customer_at: "2026-12-17T15:00:00Z" } }] : [] };
+  const r = store.replies(store.get(c.id), { inspectorEvents: events });
+  assert.deepEqual(r[0], { replied: true, replied_at: "2026-12-17T15:59:00.000Z", reply_text: "Hola, sí me interesa" });
+  assert.equal(r[1].replied, false);
+  assert.equal(r[2].replied, false);
+  assert.equal(store.summary(store.get(c.id), { inspectorEvents: events }).replied, 1);
+});
+
 test("la plantilla es nuevaconversacion con su SID y texto aprobados", () => {
   assert.equal(OUTREACH_TEMPLATE.name, "nuevaconversacion");
   assert.equal(OUTREACH_TEMPLATE.sid, "HX742e5d87d971e422c7ccbd2cbba20423");

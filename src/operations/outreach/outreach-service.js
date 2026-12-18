@@ -96,14 +96,24 @@ export class OutreachStore {
     this.persist();
   }
 
-  // Cuántos van en cada estado. "Respondieron": mensaje del cliente después del envío (eventos del Inspector).
+  // Por número: si el cliente escribió después del envío, cuándo y su primer mensaje (eventos del Inspector).
+  replies(c, { inspectorEvents = null } = {}) {
+    return c.items.map(i => {
+      if (i.status !== "sent" || !i.conversation_id || !inspectorEvents?.get) return { replied: false };
+      const sentAt = Date.parse(i.at || "");
+      const first = (inspectorEvents.get(i.conversation_id) || [])
+        .filter(e => e.details?.customer_text || e.details?.customer_at)
+        .map(e => ({ at: Date.parse(e.details?.customer_at || e.timestamp), text: String(e.details?.customer_text || "") }))
+        .filter(e => Number.isFinite(e.at) && e.at >= sentAt)
+        .sort((a, b) => a.at - b.at)[0];
+      return first ? { replied: true, replied_at: new Date(first.at).toISOString(), reply_text: first.text.slice(0, 160) } : { replied: false };
+    });
+  }
+
+  // Cuántos van en cada estado. "Respondieron": mensaje del cliente después del envío.
   summary(c, { inspectorEvents = null } = {}) {
     const count = s => c.items.filter(i => i.status === s).length;
-    const replied = c.items.filter(i => {
-      if (i.status !== "sent" || !i.conversation_id || !inspectorEvents?.get) return false;
-      const sentAt = Date.parse(i.at || "");
-      return (inspectorEvents.get(i.conversation_id) || []).some(e => (e.details?.customer_text || e.details?.customer_at) && Date.parse(e.details?.customer_at || e.timestamp) >= sentAt);
-    }).length;
+    const replied = this.replies(c, { inspectorEvents }).filter(r => r.replied).length;
     return { total: c.items.length, pending: count("pending"), sent: count("sent"), existing: count("existing"), failed: count("failed"), replied, invalid: (c.invalid || []).length, duplicates: c.duplicates || 0 };
   }
 }
