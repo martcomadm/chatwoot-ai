@@ -1,3 +1,4 @@
+import { isMiaInbox } from "./chatwoot/web-channel.js";
 import express from "express";
 import { describeSchedule, parseSchedule } from "./core/business-hours.js";
 import { fileURLToPath } from "node:url";
@@ -239,6 +240,7 @@ export function createRouter({ config, memories, buffer, inspectorEvents, handof
     message_buffer_ms: config.ai.bufferMs,
     schedule: `${describeSchedule(parseSchedule(config.ai.schedule))} · ${config.ai.timezone}`,
     inbox_id: config.chatwoot.inboxId,
+    web_inbox_ids: config.chatwoot.webInboxIds || [],
     agent_id: config.chatwoot.agentId,
   }));
 
@@ -284,12 +286,12 @@ export function createRouter({ config, memories, buffer, inspectorEvents, handof
         payload_keys: Object.keys(req.body || {}),
         message_keys: message && typeof message === "object" ? Object.keys(message) : [],
       }));
-      if (!message?.id || inboxIdOf(req.body) !== config.chatwoot.inboxId || !isIncoming(message) || message.private === true || !isContact(message)) {
+      if (!message?.id || !isMiaInbox(config, inboxIdOf(req.body)) || !isIncoming(message) || message.private === true || !isContact(message)) {
         trace("webhook_rejected",({
           conversation: id,
           message: message?.id ? String(message.id) : null,
           has_id: Boolean(message?.id),
-          inbox_ok: inboxIdOf(req.body) === config.chatwoot.inboxId,
+          inbox_ok: isMiaInbox(config, inboxIdOf(req.body)),
           incoming: isIncoming(message),
           contact: isContact(message),
           private: message?.private === true,
@@ -303,7 +305,7 @@ export function createRouter({ config, memories, buffer, inspectorEvents, handof
       const conversation = req.body?.conversation || req.body;
       const inbox = Number(conversation?.inbox_id || conversation?.inbox?.id || inboxIdOf(req.body));
       const agent = Number(conversation?.meta?.assignee?.id || conversation?.assignee?.id || req.body?.assignee?.id);
-      if (inbox && inbox !== config.chatwoot.inboxId) return;
+      if (inbox && !isMiaInbox(config, inbox)) return;
       if (agent && agent !== config.chatwoot.agentId) return;
       const messages = messagesOf(conversation);
       for (let index = messages.length - 1; index >= 0; index -= 1) {

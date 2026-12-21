@@ -1,3 +1,4 @@
+import { installWebChannel } from "./chatwoot/web-channel.js";
 import { NotificationInbox } from "./operations/notifications/notification-inbox.js";
 import { HotLeadAlerts } from "./operations/hot-lead-alerts.js";
 import { WeeklyReviewService } from "./knowledge/weekly-review.js";
@@ -73,6 +74,8 @@ try {
   const chatwoot = selfSenders.wrap(new ChatwootApi(config.chatwoot));
   const labels = new LabelService(chatwoot);
   const memories = new MemoryStore(config.storage.memoryFile);
+  // 21-dic: conversaciones del sitio web (memoria channel "web"): textos sin "WhatsApp" y plantillas como texto.
+  if ((config.chatwoot.webInboxIds || []).length) installWebChannel(chatwoot, { isWeb: id => memories.get(id)?.channel === "web" });
   const agentRotation = new AgentRotationStore(config.storage.rotationFile, config.ai.introAgents);
   const inspectorEvents = new InspectorEventStore(config.storage.inspectorEventsFile, config.inspector.maxEventsPerConversation);
   // 17-nov: los eventos se guardan agrupados; al apagar (redeploy) se escribe lo pendiente antes de salir.

@@ -1,3 +1,4 @@
+import { miaInboxIds } from "../chatwoot/web-channel.js";
 // Rescate de chats pendientes.
 //
 // Revisa en Chatwoot las conversaciones abiertas de Mia y retoma las que se quedaron
@@ -49,15 +50,17 @@ export class PendingSweep {
 
   async candidates() {
     const out = [];
-    for (let page = 1; page <= this.maxPages; page++) {
-      const items = payloadOf(await this.chatwoot.listConversations({ inboxId: this.config.chatwoot.inboxId, page }));
-      for (const c of items) {
-        const assignee = Number(c?.meta?.assignee?.id || c?.assignee_id || 0);
-        if (Number(c?.inbox_id) !== Number(this.config.chatwoot.inboxId)) continue;
-        if (assignee !== Number(this.config.chatwoot.agentId)) continue;
-        out.push(c);
+    for (const inboxId of miaInboxIds(this.config)) {
+      for (let page = 1; page <= this.maxPages; page++) {
+        const items = payloadOf(await this.chatwoot.listConversations({ inboxId, page }));
+        for (const c of items) {
+          const assignee = Number(c?.meta?.assignee?.id || c?.assignee_id || 0);
+          if (Number(c?.inbox_id) !== Number(inboxId)) continue;
+          if (assignee !== Number(this.config.chatwoot.agentId)) continue;
+          out.push(c);
+        }
+        if (items.length < 25) break;
       }
-      if (items.length < 25) break;
     }
     return out;
   }

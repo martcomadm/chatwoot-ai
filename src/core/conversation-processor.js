@@ -34,6 +34,7 @@ export function withCallOffer(reply = "") {
 }
 import { scheduledStartIntro, scheduledStartNote } from "../sales/scheduled-start.js";
 import { TEMPLATE_TEXTS } from "../chatwoot/whatsapp-templates.js";
+import { isMiaInbox, isWebInbox } from "../chatwoot/web-channel.js";
 import { directAnswerDecision, protectDeterministicDecision, isDeterministicDecision, stripDecisionMetadata } from "./deterministic-decision-policy.js";
 import { arrays, hasAttachments, isContact, isIncoming, messagesOf } from "../utils/conversation.js";
 import { stopLabels } from "../chatwoot/labels.js";
@@ -438,7 +439,10 @@ export class ConversationProcessor {
     }
 
     // ── 2. Guardas de aislamiento: inbox, asignación y etiquetas de alto ──
-    if (Number(conversation?.inbox_id || conversation?.inbox?.id) !== Number(this.config.chatwoot.inboxId)) return;
+    const inboxOf = Number(conversation?.inbox_id || conversation?.inbox?.id);
+    if (!isMiaInbox(this.config, inboxOf)) return;
+    // 21-dic: conversación del sitio web; el envío adapta textos y plantillas (web-channel.js).
+    if (isWebInbox(this.config, inboxOf) && this.memories.get(conversationId)?.channel !== "web") await this.memories.merge(conversationId, { channel: "web" });
     const assigneeId = Number(conversation?.meta?.assignee?.id || conversation?.assignee?.id || 0);
     // Una conversación reasignada a otra persona solo se procesa para registrar el
     // comprobante de un expediente que espera pago (excepción acordada con server.js).

@@ -1,3 +1,4 @@
+import { isMiaInbox } from "../chatwoot/web-channel.js";
 import { clarifyNss } from "./nss-wording.js";
 import { localClock } from "./business-hours.js";
 
@@ -197,7 +198,7 @@ export class FollowUpService {
 
   // ¿Sigue siendo un chat que Mia debe atender? Devuelve el motivo si no.
   ineligible(conversation, entry) {
-    if (Number(conversation?.inbox_id || conversation?.inbox?.id) !== Number(this.config.chatwoot.inboxId)) return "other_inbox";
+    if (!isMiaInbox(this.config, conversation?.inbox_id || conversation?.inbox?.id)) return "other_inbox";
     const assignee = Number(conversation?.meta?.assignee?.id || conversation?.assignee?.id || 0);
     if (assignee && assignee !== Number(this.config.chatwoot.agentId)) return "reassigned";
     if (["resolved", "closed"].includes(String(conversation?.status || "").toLowerCase())) return "closed";
