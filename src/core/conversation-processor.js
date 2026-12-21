@@ -1013,7 +1013,9 @@ export class ConversationProcessor {
     // respuesta del cliente (sin pregunta nueva ni datos) es para el equipo.
     const teamLast = !mediaDecision && lastTeam && String(lastTeam.text || "").trim() === String(base.ultima_respuesta_agente || "").trim();
     const teamAsked = teamLast && (/[?¿]/.test(String(lastTeam.text || "")) || /\b(?:llamada|llamar|marcar|marcamos|comunicamos|horario)\b/i.test(String(lastTeam.text || "")));
-    const teamAck = teamLast && (isCourtesy(combinedText) || (teamAsked && !/[?¿]/.test(combinedText) && !/\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b|\b\d{11}\b/i.test(combinedText)));
+    // 21-dic (#13521): "Buen día, sí, yo le aviso, gracias" o "lo voy a pensar" al mensaje del equipo no es solo
+    // cortesía: Mia lo contesta como cliente que pospone (y queda programada la reactivación).
+    const teamAck = teamLast && ((isCourtesy(combinedText) && !detectDeferral(combinedText)) || (teamAsked && !/[?¿]/.test(combinedText) && !/\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b|\b\d{11}\b/i.test(combinedText)));
     // 1-dic (#11211): con prospectos también (la persona le llamó o le escribió en las últimas 24 h). Si el cliente le
     // dice que sí a iniciar o manda sus datos, Mia sí abre el expediente (caso Enedino, 20-oct).
     const prospectMoves = !base.sales_cycle?.authorized && (confirmsStart(combinedText, base) || affirmsWithDocuments(combinedText) || /\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b|\b\d{11}\b/i.test(combinedText) || Boolean(mediaOnly));
