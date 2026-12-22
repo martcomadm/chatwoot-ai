@@ -11,6 +11,8 @@ function norm(value) {
 
 // "cuanto" aparece seguido como error de dedo de "cuento" ("no cuánto con dinero").
 const NO_MONEY_RE = [
+  // 22-dic (#13530): "¿cómo puedo pagar esos 1100 pesos si no trabajo?" recibió "gracias por tu tiempo".
+  /\bcomo (?:puedo|voy a|le hago para|podria|le hago pa) pagar\b.{0,60}\bsi no (?:trabajo|tengo (?:trabajo|empleo|chamba))\b|\bsi no (?:trabajo|tengo (?:trabajo|empleo))\b.{0,40}\bcomo (?:puedo|voy a|podria) pagar\b/,
   // 17-dic (#13243, #13271): "estoy desempleado y no puedo hacer pagos", "te voy a quedar mal con el pago, ¿de dónde lo saco?".
   /\bno puedo (?:hacer|realizar|cubrir|dar) (?:los |el |ningun |esos )?pagos?\b|\b(?:de donde|como) lo saco\b|\bte (?:voy a|vaya a) quedar mal con (?:el|los) pagos?\b/,
   // 15-dic (MART-20261213-00147): "Por el momento no tengo salario, solo del apoyo que da el gobierno y es cada 2 meses".
@@ -131,7 +133,7 @@ export function detectDeferral(text) {
   const priceOk = /\b(?:esta bien|me parece bien|es buen|es bueno|esta accesible)\s+(?:el\s+)?precio\b|\bel precio (?:esta|me parece) bien\b/.test(value);
   if (/\b(?:cuanto|costos?|precios?|cuesta|cobran|mensualidad)\b/.test(value) && !priceOk && !NO_MONEY_RE.some(re => re.test(value))) return null;
   // 7-dic (#12848): "Por el momento no cuento con IMSS" recibía "cuando tengas la posibilidad…": contesta si tiene IMSS.
-  if (ANSWERS_STATE_RE.test(value) && !/\b(?:dinero|recursos|lana|presupuesto|para pagar|el pago|los pagos|para eso|trabajo fijo|ingresos?|salario|sueldo|apoyo)\b/.test(value)) return null;
+  if (ANSWERS_STATE_RE.test(value) && !/\b(?:dinero|recursos|lana|presupuesto|para pagar|el pago|los pagos|para eso|trabajo fijo|ingresos?|salario|sueldo|apoyo|como (?:puedo|voy a|podria) pagar)\b/.test(value)) return null;
   if (NO_MONEY_RE.some(re => re.test(value))) return "no_money";
   if (ANSWERS_STATE_RE.test(value)) return null;
   // "Ahorita no me puedo pensionar, es una pregunta" (caso real 8-nov) no pospone.

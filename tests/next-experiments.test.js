@@ -37,7 +37,7 @@ test("reparto estable ~50/50, respeta el saludo antes, no toca textos armados di
 test("resultados por versión y ganadora B queda permanente (y se puede revertir)", () => {
   const f = file();
   const ex = new ExperimentStore(f);
-  const item = ex.create({ slot: "followup:menu", bText: SLOTS["followup:menu"].defaultText.replace("Hola de nuevo 😊", "¿Seguimos? 😊") });
+  const item = ex.create({ slot: "followup:menu", bText: SLOTS["followup:menu"].defaultText.replace("Hola de nuevo.", "¿Seguimos?") });
   const memories = [
     { experiments: { [item.id]: { variant: "A", replied_at: "x" } }, sales_cycle: { authorized: true }, operations: { documents_complete: true } },
     { experiments: { [item.id]: { variant: "A" } } },
@@ -61,7 +61,7 @@ import { FollowUpService, FollowUpStore } from "../src/core/follow-up.js";
 import { NEED_MENU_TEXT } from "../src/sales/need-menu.js";
 test("el segundo seguimiento usa la versión A/B del menú y la registra en la memoria", async () => {
   const ex = new ExperimentStore(file());
-  const B = NEED_MENU_TEXT.replace("Hola de nuevo 😊", "¿Seguimos? 😊");
+  const B = NEED_MENU_TEXT.replace("Hola de nuevo.", "¿Seguimos?");
   const item = ex.create({ slot: "followup:menu", bText: B });
   const id = [...Array(60).keys()].map(i => i + 1).find(n => variantFor(item.id, n) === "B");
   let memory = { ultima_respuesta_agente: "¿actualmente cuentas con IMSS?", followups_sent: ["x"] };

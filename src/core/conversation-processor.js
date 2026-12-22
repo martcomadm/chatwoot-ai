@@ -957,7 +957,7 @@ export class ConversationProcessor {
       reply: mediaOnly === "audio"
         ? (audioTooLong
           ? "Recibí tu nota de voz, pero es muy larga (más de 10 minutos) y no la pude escuchar completa. ¿Me puedes escribir o mandar un audio más corto con lo principal?"
-          : "No pude escuchar bien tu nota de voz 🙏 ¿Me lo puedes escribir por mensaje o mandar otro audio?")
+          : "No pude escuchar bien tu nota de voz. ¿Me lo puedes escribir por mensaje o mandar otro audio?")
         // Con un plan ya platicado, mandar documentos es señal de compra: se guardan y se ofrece
         // iniciar; al aceptar se revisan (caso real 20-oct, Enedino).
         // Si acaba de posponer o de decir que no, no se le vuelve a ofrecer iniciar (casos reales 24 y 25-oct).

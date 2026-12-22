@@ -5,10 +5,10 @@
 
 export const NEED_MENU_MARK = "Responde con el número";
 
-export const NEED_MENU_TEXT = `Hola de nuevo 😊 Para darte la información correcta, ¿qué te interesa más? ${NEED_MENU_MARK}:
-1️⃣ Servicio médico del IMSS
-2️⃣ Seguir sumando semanas para mi pensión
-3️⃣ Todo lo anterior y además AFORE e INFONAVIT`;
+export const NEED_MENU_TEXT = `Hola de nuevo. Para darte la información correcta, ¿qué te interesa más? ${NEED_MENU_MARK}:
+1) Servicio médico del IMSS
+2) Seguir sumando semanas para mi pensión
+3) Todo lo anterior y además AFORE e INFONAVIT`;
 
 // Lo que equivale a cada opción, en palabras que el resto de Mia ya entiende.
 const OPTION_TEXT = {

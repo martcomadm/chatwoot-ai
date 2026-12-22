@@ -156,6 +156,6 @@ export function reactivationReplyDecision(memory = {}, text = "") {
     ? "¡Qué gusto! Te recuerdo: el Plan 2 cuesta $1,500 MXN mensuales e incluye servicio médico del IMSS, semanas cotizadas y aportaciones a tu AFORE e INFONAVIT. El primer pago se hace hasta que tu alta ya está vigente. ¿Quieres que iniciemos tu trámite?"
     : plan === "plan_1"
       ? "¡Qué gusto! Te recuerdo: el Plan 1 cuesta $1,100 MXN mensuales e incluye servicio médico del IMSS y semanas cotizadas. El primer pago se hace hasta que tu alta ya está vigente. ¿Quieres que iniciemos tu trámite?"
-      : "¡Qué gusto! Para darte la información correcta, ¿qué te interesa más? Responde con el número:\n1️⃣ Servicio médico del IMSS\n2️⃣ Seguir sumando semanas para mi pensión\n3️⃣ Todo lo anterior y además AFORE e INFONAVIT";
+      : "¡Qué gusto! Para darte la información correcta, ¿qué te interesa más? Responde con el número:\n1) Servicio médico del IMSS\n2) Seguir sumando semanas para mi pensión\n3) Todo lo anterior y además AFORE e INFONAVIT";
   return { reply, question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", plan };
 }

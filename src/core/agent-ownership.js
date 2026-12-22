@@ -109,6 +109,9 @@ export function existingClient(text = "") {
     // pregunta de qué plan le interesa.
     // 29-nov (#12527): "Pensé que me tenían en cuenta como cliente activo", "con lo que aporto a ustedes" (recibió el Plan 2).
     || /\bme (?:tenian|tienen|tenia) (?:en cuenta )?(?:como )?(?:cliente|afiliad[oa]|en sus (?:afiliados|clientes))\b|\bcon lo que (?:les |le )?(?:aporto|pago|doy) a ustedes\b/.test(v)
+    // 22-dic (export 17-dic): clientes con el mensaje de cobranza del equipo: "Este es el pago del mes de diciembre",
+    // "Ya pagué!!", "Ya lo había pagado el 4", "Me envían recordatorios de pago pero pagué antes".
+    || /\b(?:este es|aqui esta|le envio|te envio|le mando|te mando) el pago (?:del|de este|de) mes\b|\bel pago del mes de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|^\W*ya pague\W*$|\bya (?:lo |la )?(?:habia|avia|abia) pagado\b|\b(?:me )?(?:envian|mandan|llegan|llega) (?:los |el )?recordatorios? de pago\b/.test(v)
     || /\bya (?:estoy|estamos|soy) (?:contigo|con ustedes|afiliad[oa] con ustedes|cliente de ustedes)\b|(?:^|[^a-z])comprobante\w*.*\.(?:pdf|jpe?g|png)\b/.test(v);
 }
 

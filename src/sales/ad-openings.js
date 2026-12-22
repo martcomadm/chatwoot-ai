@@ -22,9 +22,9 @@ export const AD_OPENINGS = Object.freeze({
 // menú numerado (contestar "2" cuesta menos que escribir su historia).
 export const AD_OPENING_PENSION_B = "¡Claro que sí se puede! Aunque hayas dejado de trabajar puedes seguir sumando semanas para tu pensión. Para revisar tu caso, ¿más o menos en qué año empezaste a cotizar?";
 export const AD_OPENING_NO_IMSS_B = `Claro que sí, te ayudo con tu afiliación al IMSS. Todo se hace por este WhatsApp y el alta suele quedar en unas 48 horas hábiles. ¿Qué te interesa más? Responde con el número:
-1️⃣ Servicio médico del IMSS
-2️⃣ Seguir sumando semanas para mi pensión
-3️⃣ Todo lo anterior y además AFORE e INFONAVIT`;
+1) Servicio médico del IMSS
+2) Seguir sumando semanas para mi pensión
+3) Todo lo anterior y además AFORE e INFONAVIT`;
 
 export function adOpeningKind(text = "") {
   const raw = String(text || "");
