@@ -54,6 +54,7 @@ export const ACTION_AREAS = Object.freeze({
   "validity/confirm": "vigencia",
   "validity/issue": "vigencia",
   "validity/reopen": "vigencia",
+  "validity/drop": "vigencia",
   "payment/request": "cobranza",
   "payment/receive": "cobranza",
   "payment/issue": "cobranza",

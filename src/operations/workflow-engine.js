@@ -580,6 +580,14 @@ export class SaleWorkflowEngine {
     return this.store.update(id, { service: closed }, "service.returned", { to_queue: targetQueue, note, same_area: false, from_queue: sale.queue });
   }
 
+  // 22-dic: Vigencia da de baja (el alta no quedó o el cliente ya no sigue): se cancela con motivo, sin adeudo.
+  dropInValidity(id, payload = {}) {
+    const sale = this.mustGet(id);
+    if (sale.queue !== "validity" || ![SALE_STATUSES.WAITING_VALIDITY, SALE_STATUSES.VALIDITY_ISSUE].includes(sale.status)) throw new Error("Solo se da de baja desde Vigencia un expediente que está en Vigencia");
+    const reason = requireReason(payload);
+    return this.cancelSale(id, { ...payload, reason: `Baja en Vigencia: ${reason}` });
+  }
+
   cancelSale(id, payload = {}) {
     const sale = this.mustGet(id);
     if (sale.status === SALE_STATUSES.COMPLETED) throw new Error("Un expediente completado no se puede cancelar");

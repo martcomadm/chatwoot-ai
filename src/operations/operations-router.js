@@ -844,6 +844,7 @@ export function createOperationsRouter({ outreach = null, outreachStore = null, 
     }
     return workflow.confirmValidity(req.params.id, body);
   }));
+  router.post(salePath("validity/drop"), areaAction("validity/drop", (req, body) => workflow.dropInValidity(req.params.id, body)));
   router.post(salePath("validity/issue"), areaAction("validity/issue", (req, body) => workflow.reportValidityIssue(req.params.id, body)));
   router.post(salePath("validity/reopen"), areaAction("validity/reopen", (req, body) => workflow.reopenValidity(req.params.id, body)));
   router.post(salePath("payment/request"), areaAction("payment/request", (req, body) => {

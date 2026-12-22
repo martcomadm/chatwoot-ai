@@ -810,7 +810,7 @@ const ACT_META = {
   "capture-resume": ["client", "play", "El tiempo cuenta desde ahora"], "send-service": ["client", "help", "Dudas que no son del trámite"],
   "sale-intervene": ["client", "user", "Te asigna el chat; Mia deja de contestar"], "sale-release": ["client", "back", "Mia vuelve a contestar"], "sale-message": ["client", "pencil", "Un mensaje; Mia sigue con el chat"],
   "validation-correction-capture": ["issue", "back", "Regresa a Captura"], "validation-correction-customer": ["issue", "pencil", "Mia se lo pide al cliente"],
-  "validation-reject": ["issue", "x"], "validity-issue": ["issue", "alert"], "payment-issue": ["issue", "alert"],
+  "validation-reject": ["issue", "x"], "validity-issue": ["issue", "alert"], "validity-drop": ["issue", "x", "Pasa a Cancelados"], "payment-issue": ["issue", "alert"],
   "sup-reactivate": ["main", "check"], "sup-drop": ["issue", "alert", "Guarda su adeudo"], "sup-cancel": ["issue", "x"],
   "sup-assign": ["sup", "user", "Elegir responsable"], "sup-plan": ["sup", "tag", "Plan 1 ↔ Plan 2"], "sup-name": ["sup", "pencil"],
   "sup-return": ["sup", "swap", "Mover a otra etapa"],
@@ -879,8 +879,8 @@ function areaActions(sale) {
     if (sale.status === "validation_rejected") add("validation-reopen", "Reabrir validación", "primary");
   }
   if (canAct(sale, "vigencia")) {
-    if (sale.status === "waiting_validity") { add("validity-confirm", "Subir vigencia y confirmar", "primary"); add("validity-issue", "Reportar incidencia", "danger"); }
-    if (sale.status === "validity_issue") add("validity-reopen", "Reabrir vigencia", "primary");
+    if (sale.status === "waiting_validity") { add("validity-confirm", "Subir vigencia y confirmar", "primary"); add("validity-issue", "Reportar incidencia", "danger"); add("validity-drop", "Dar de baja", "danger"); }
+    if (sale.status === "validity_issue") { add("validity-reopen", "Reabrir vigencia", "primary"); add("validity-drop", "Dar de baja", "danger"); }
   }
   if (canAct(sale, "cobranza")) {
     // 7-dic: si ya pagó (por ejemplo, pasado a mano desde Chats de Mia), se registra sin solicitarle el pago otra vez.
@@ -1195,6 +1195,11 @@ async function saleAction(action) {
       break;
     }
     case "validity-reopen": done = await post("validity/reopen", {}, "Vigencia reabierta"); break;
+    case "validity-drop": {
+      const data = await ask({ title: "Dar de baja el expediente", text: "El expediente pasa a Cancelados con este motivo y sale de las colas de trabajo; no genera adeudo. Si el cliente vuelve a escribir, Mia lo atiende como a un prospecto nuevo. Supervisión puede reactivarlo después.", fields: [{ name: "reason", label: "Motivo de la baja", type: "textarea", required: true }], confirm: "Dar de baja", danger: true, area });
+      if (data) done = await post("validity/drop", data, "Expediente dado de baja");
+      break;
+    }
     case "payment-request": {
       const configured = state.me.accounts_image_configured;
       const options = configured ? [["default", "Usar la imagen de cuentas configurada"], ["upload", "Subir otra imagen"]] : [["upload", "Subir imagen de cuentas"]];
