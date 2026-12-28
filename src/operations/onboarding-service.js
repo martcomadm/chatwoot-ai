@@ -146,7 +146,12 @@ export function buildOnboardingDecision(memory = {}, combinedText = "") {
     && !/[?¿]/.test(combinedText) && !hasCurpValue(combinedText) && !hasNssValue(combinedText)) {
     return { reply: "Anotado, también se lo comento al asesor.", question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", onboarding_status: true, priority: true };
   }
-  if (memory.operations.documents_complete) {
+  // 28-dic (#13596): expediente que el equipo capturó directo (sin "documentos completos" en la memoria) y ya en pago:
+  // a "Correcto, quedo al pendiente" Mia pedía la CURP. Pasada la captura, el expediente ya tiene sus documentos.
+  const opsNow = memory.operations;
+  const pastCapture = opsNow.validation_approved || opsNow.validity_confirmed || opsNow.payment_requested || opsNow.payment_received || opsNow.payment_validated
+    || PAST_CAPTURE.has(String(opsNow.status || "")) || ["validation", "validity", "payment", "completed"].includes(String(opsNow.queue || ""));
+  if (memory.operations.documents_complete || pastCapture) {
     const last = String(memory.ultima_respuesta_agente || "").trim();
     // La primera vez se avisa que el expediente quedó completo. Después ya no se repite a cada
     // "Ok" o "Gracias" (ventas reales del 17-oct): se contesta el estado del trámite o nada.

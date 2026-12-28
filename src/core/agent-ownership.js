@@ -112,6 +112,8 @@ export function existingClient(text = "") {
     // 22-dic (export 17-dic): clientes con el mensaje de cobranza del equipo: "Este es el pago del mes de diciembre",
     // "Ya pagué!!", "Ya lo había pagado el 4", "Me envían recordatorios de pago pero pagué antes".
     || /\b(?:este es|aqui esta|le envio|te envio|le mando|te mando) el pago (?:del|de este|de) mes\b|\bel pago del mes de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|^\W*ya pague\W*$|\bya (?:lo |la )?(?:habia|avia|abia) pagado\b|\b(?:me )?(?:envian|mandan|llegan|llega) (?:los |el )?recordatorios? de pago\b/.test(v)
+    // 28-dic (#13781): "solo recibí un mensaje que no había dado el pago" (mensaje de Cobranza).
+    || /\b(?:recibi|me llego|me mandaron|me enviaron|llego)\s+(?:un|el|este)\s+mensaje\b.{0,40}\b(?:pago|pagos|adeudo|mensualidad|cobro)\b/.test(v)
     || /\bya (?:estoy|estamos|soy) (?:contigo|con ustedes|afiliad[oa] con ustedes|cliente de ustedes)\b|(?:^|[^a-z])comprobante\w*.*\.(?:pdf|jpe?g|png)\b/.test(v);
 }
 

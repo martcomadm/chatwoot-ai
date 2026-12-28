@@ -11,6 +11,10 @@ const TARGET = "(?:asesor|asesora|ejecutivo|ejecutiva|persona|humano|humana|algu
 const DET = "(?:(?:un|una|el|la|algun|alguna|tu|su|otro|otra)\\s+)?(?:\\w+\\s+)?";
 
 const PATTERNS = [
+  // 28-dic (export 22 al 28-dic, #13627): "busco algún asesor (que) me pueda asesorar" se quedó con Mia.
+  /\bbusco (?:algun|un|una|a un|a algun) (?:asesor|asesora|persona)\b/,
+  // #13771: quien quiere revender ("¿precio especial para asesores? me gustaría ofrecer estos servicios").
+  /\bprecio (?:especial|preferencial) (?:para|a) (?:asesores|agentes|vendedores|distribuidores|revendedores)\b|\b(?:me gustaria|quisiera|quiero) (?:ofrecer|vender|revender|promocionar) (?:estos|sus|este|su|los) (?:servicios?|planes?)\b/,
   /\b(?:quiero|necesito|prefiero|dame|deme)\s+(?:a\s+)?(?:un|una)\s+(?:humano|persona real|agente real|asesor humano|asesora humana)\b/,
   /\b(?:agente real|persona real|atencion personal(?:izada)?)\b/,
   new RegExp(`\\b(?:hablar|platicar|comunicar|comunicarme|contactar|contactarme)\\s+(?:directamente\\s+)?con\\s+${DET}${TARGET}\\b`),
@@ -54,6 +58,11 @@ export function acceptsAdvisorOffer(text, lastReply = "") {
   if (/prefieres que un asesor revise tu caso/.test(norm(lastReply)) && /\b(?:asesor|r?revis\w*|que lo revise|que lo vea|revision)\b/.test(norm(text)) && !/\b(?:iniciemos|iniciar|no)\b/.test(norm(text))) return true;
   // "Puedo comunicarte con un asesor para que revise tu caso" → "Si me interesa la asesoría" (12-nov, #11645).
   // 8-dic (#12302): "…lo mejor es que lo vea un asesor. ¿Quieres que te comunique con uno?" → "Ok".
+  // 28-dic (#13730): "¿Quieres que un asesor te apoye?" → "Sí" recibió otra vez el plan.
+  if (/\b(?:quieres|deseas|te gustaria) que un (?:asesor|asesora) te (?:apoye|contacte|llame|atienda|ayude|marque|escriba)\b/.test(norm(lastReply))) {
+    const v = norm(text).replace(/[^a-z0-9n ]+/g, " ").trim();
+    return /^(?:si|claro|por favor|porfavor|ok|okay|va|sale|de acuerdo|esta bien|bueno)\b/.test(v) && !/\bno\b/.test(v);
+  }
   if (!/(?:quieres que te comunique|puedo comunicarte|te puedo comunicar|te comunico|deseas que te comunique|te gustaria que te comunique) con (?:un asesor|uno|una asesora|una persona)\b/.test(norm(lastReply))) return false;
   const value = norm(text).replace(/[^a-z0-9n ]+/g, " ").replace(/\s+/g, " ").trim();
   // "Ok, voy a buscar la hoja rosa y te envío foto" (caso real 21-oct) no es aceptar al asesor.
@@ -87,7 +96,8 @@ const CALL_PATTERNS = [
 
 export function callRequest(text, lastReply = "") {
   const value = norm(text).replace(/[^a-z0-9n ]+/g, " ").replace(/\s+/g, " ").trim();
-  if (!value || /\bno (?:me )?(?:llamen|marquen|quiero llamada)\b/.test(value)) return false;
+  // 28-dic (#13624): "no quiero que me marquen" recibió la oferta de llamada.
+  if (!value || /\bno (?:me )?(?:llamen|marquen|quiero llamada)\b|\bno quiero (?:que me (?:llamen|marquen|hablen)|llamadas?)\b/.test(value)) return false;
   // 4-dic (#12771): "Cuánto me va a costar… quiero que me hablen con claridad" pasó a llamada sin darle el precio.
   if (/\bme (?:hablen|hables|hable) (?:con claridad|claro|derecho|con la verdad|con sinceridad)\b/.test(value)) return false;
   // 27-nov (#12114, #12393): Mia acababa de pedir el NSS y le mandaron 10 dígitos (al NSS le faltaba uno): no es un

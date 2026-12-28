@@ -1,3 +1,3 @@
 // Versión visible en Operations (debajo de "Operations NEXT") para confirmar qué quedó desplegado.
 // Se actualiza con cada entrega.
-export const BUILD_LABEL = "22-dic · Mia: cómo consultar semanas, sin plazo forzoso, \"de dónde llama\", pagar si no trabajo, pagar menos, clientes que reportan su pago, sin emojis (export 17 al 22-dic)";
+export const BUILD_LABEL = "28-dic · Mia contesta preguntas del equipo que no son de llamada, no ofrece llamada a \"no quiero que me marquen\", asesor/revendedor a persona, no pide CURP con pago recibido (export 22 al 28-dic)";

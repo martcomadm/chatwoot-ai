@@ -1016,7 +1016,10 @@ export class ConversationProcessor {
     // ahorita que llegue a casa" Mia le pidió la CURP. Si el equipo hizo una pregunta o propuso una llamada, la
     // respuesta del cliente (sin pregunta nueva ni datos) es para el equipo.
     const teamLast = !mediaDecision && lastTeam && String(lastTeam.text || "").trim() === String(base.ultima_respuesta_agente || "").trim();
-    const teamAsked = teamLast && (/[?¿]/.test(String(lastTeam.text || "")) || /\b(?:llamada|llamar|marcar|marcamos|comunicamos|horario)\b/i.test(String(lastTeam.text || "")));
+    // 28-dic (#13732, #13762): a "¿Sabe cuántas semanas tiene?" o "¿Te gustaría que avancemos hoy?" (mandados desde
+    // Operaciones para que Mia siga) el cliente contestaba y Mia se quedaba callada. Solo si el equipo propuso una
+    // llamada, la respuesta es para el equipo.
+    const teamAsked = teamLast && /\b(?:llamada|llamar|llamarle|marcar|marcarle|marcamos|comunicamos|comunicara|horario)\b/i.test(String(lastTeam.text || ""));
     // 21-dic (#13521): "Buen día, sí, yo le aviso, gracias" o "lo voy a pensar" al mensaje del equipo no es solo
     // cortesía: Mia lo contesta como cliente que pospone (y queda programada la reactivación).
     const teamAck = teamLast && ((isCourtesy(combinedText) && !detectDeferral(combinedText)) || (teamAsked && !/[?¿]/.test(combinedText) && !/\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b|\b\d{11}\b/i.test(combinedText)));

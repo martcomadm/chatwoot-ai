@@ -37,6 +37,10 @@ const NO_MONEY_RE = [
 // 14-dic (#12827): "Si me parece bien, le comento, durante el tiempo que trabajé… el año…" explica su caso al asesor;
 // no es "se lo comento a mi familia".
 const LATER_RE = [
+  // 28-dic (#13719): "después del 12 de enero termina mi contrato y empezamos el trámite" recibió la petición de CURP;
+  // #13746: "necesito juntar mi documentación y entonces sí le daría la información" no recibió respuesta.
+  /\bdespues del? (?:\d{1,2}|primero) de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b.{0,80}\b(?:empezamos|empezariamos|iniciamos|iniciariamos|arrancamos|hacemos|lo hacemos|tomeme en cuenta|tomenme en cuenta)\b/,
+  /\bnecesito (?:juntar|reunir|conseguir|sacar) (?:mi|mis|la|los|toda mi) (?:documentacion|documentos|papeles)\b.{0,30}\b(?:y )?(?:entonces|despues|ya que)\b/,
   // 10-nov: "Si pero por el momento no lo haré", "esperemos al lunes", "te envío mis datos el fin de semana",
   // "se los envío el jueves o más tardar el viernes" (recibieron el plan otra vez o una pregunta genérica).
   /\bpor (?:el|este) momento no\b|\bpor ahora no\b|\bde momento no\b/,
