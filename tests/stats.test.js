@@ -20,7 +20,7 @@ test("mide a Mía, la asignación y la primera respuesta del asesor", () => {
   assert.deepEqual(s.necesidades.map(n => n.label), ["Servicio médico", "AFORE"]);
 });
 test("el que no contesta cuenta en contra al pasar la meta, no antes", () => {
-  let s = build([chat(base)]); assert.deepEqual([s.sin_contestar, s.cumplen, s.medibles, s.primera.mediana], [1, 0, 1, null]);
+  let s = build([chat(base)]); assert.deepEqual([s.sin_contestar, s.cumplen, s.medibles, s.primera.mediana], [1, 0, 1, null]); assert.equal(s.esperando[0].espera, 115 * MIN);
   s = build([chat(base)], { now: at(10, 10) }); assert.deepEqual([s.sin_contestar, s.medibles], [1, 0]);
 });
 test("un mensaje de Mía o de otro bot no cuenta como respuesta del asesor", () => {

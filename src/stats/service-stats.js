@@ -95,8 +95,11 @@ export function buildStats(chats, { settings, onlyHours = false, timezone, now =
         senders.get(wait.id).push(time);
       }
     }
-    const open = chatWaits.at(-1);
-    if (open && !open.end && chat.status !== "cerrado") waiting.push({ id: chat.id, nombre: chat.nombre, asesor: chat.asesor || (chat.asignado ? chat.asignado_a : "Mía"), espera: span(open.start, now), url: chat.url });
+    // Espera quien escribió y no tiene respuesta, y también quien ya fue asignado y su asesor aún no le escribe.
+    const reply = chat.asignado ? messages.find(item => item[1] === "a" && item[0] >= chat.asignado) : null;
+    const open = chatWaits.at(-1), openSince = open && !open.end ? open.start : null;
+    const waitingSince = chat.asignado && !reply ? Math.min(chat.asignado, openSince ?? Infinity) : openSince;
+    if (waitingSince && chat.status !== "cerrado") waiting.push({ id: chat.id, nombre: chat.nombre, asesor: chat.asesor || (chat.asignado ? chat.asignado_a : "Mía"), con_asesor: Boolean(chat.asignado), espera: span(waitingSince, now), url: chat.url });
     if (chat.necesidad) for (const need of chat.necesidad.split(", ")) needs[need] = (needs[need] || 0) + 1;
     if (!chat.asignado) { count.con_mia += 1; continue; }
 
@@ -107,7 +110,6 @@ export function buildStats(chats, { settings, onlyHours = false, timezone, now =
     const entry = messages.find(item => item[1] === "c" && item[0] <= chat.asignado);
     if (entry) toAssign.push(span(entry[0], chat.asignado));
 
-    const reply = messages.find(item => item[1] === "a" && item[0] >= chat.asignado);
     const time = span(chat.asignado, reply ? reply[0] : now);
     // Sin contestar pero todavía dentro de la meta: aún no cuenta ni a favor ni en contra.
     const measurable = Boolean(reply) || time > target, ok = Boolean(reply) && time <= target;

@@ -21,7 +21,8 @@ export function teamAdvice(stats, performance, settings) {
   const add = (titulo, detalle, accion, urgente = false) => items.push({ titulo, detalle, accion, urgente });
 
   // Lo urgente se avisa aunque haya pocos chats.
-  if (team.esperando) add(`${plural(team.esperando, "cliente espera", "clientes esperan")} a un asesor`, `Ya pasaron la meta de ${settings.target} min.`, "Repartir estos chats entre quienes estén disponibles y contestarlos primero.", true);
+  const late = stats.esperando.filter(item => item.con_asesor && item.espera > target).length;
+  if (late) add(`${plural(late, "cliente espera", "clientes esperan")} a un asesor`, `Llevan más de ${settings.target} min sin respuesta.`, "Repartir estos chats entre quienes estén disponibles y contestarlos primero.", true);
 
   if (stats.asignados >= MIN_TEAM_CHATS) {
     if (stats.medibles >= MIN_TEAM_CHATS && stats.cumplen / stats.medibles < GOAL) {
