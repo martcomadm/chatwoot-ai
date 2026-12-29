@@ -29,7 +29,7 @@ export function auditRange({ desde, hasta } = {}, timezone, now = Date.now()) {
   return { from: dayStart(from, timezone), until: dayStart(next, timezone) };
 }
 
-export function createPanelRouter({ config, audit, advisors, chatwoot, authorized }) {
+export function createPanelRouter({ config, audit, stats, advisors, chatwoot, authorized }) {
   const router = express.Router();
   const timezone = config.ai.timezone;
   router.use("/assets", express.static(fileURLToPath(new URL("./public/", import.meta.url)), { fallthrough: false, maxAge: "5m" }));
@@ -94,6 +94,14 @@ export function createPanelRouter({ config, audit, advisors, chatwoot, authorize
     const { from, until } = auditRange(req.query, timezone);
     return audit.list(from, until, { entrada: "creado", actividad: "actividad" }[req.query.por] || "asignado");
   }));
+  router.get("/api/stats", handle(req => {
+    const { from, until } = auditRange(req.query, timezone);
+    return stats.get(from, until, req.query.horario === "1");
+  }));
+  router.put("/api/stats/settings", express.json(), (req, res) => {
+    try { res.json({ ok: true, settings: stats.setSettings(req.body) }); }
+    catch (error) { res.status(400).json({ error: error.message }); }
+  });
   router.get("/api/audit/:id(\\d+)", handle(req => audit.detail(Number(req.params.id))));
   router.put("/api/audit/:id(\\d+)/review", express.json(), (req, res) => {
     try { res.json({ ok: true, revision: audit.reviews.set(req.params.id, { result: req.body?.result ?? null, note: req.body?.note, activityAt: req.body?.activityAt }) }); }

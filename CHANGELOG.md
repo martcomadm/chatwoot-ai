@@ -1,3 +1,8 @@
+## Core V3.6.0 — Estadísticas de servicio
+- `/panel#estadisticas`: primera respuesta del asesor, cumplimiento de meta, respuesta de Mía, tiempo hasta asignar, clientes esperando, horarios y resultados por asesor.
+- Tiempo real completo o solo horario de atención; horario y meta se editan ahí mismo.
+- Guarda solo hora y autor de cada mensaje en `/app/data/service-stats.json`.
+
 ## Core V3.5.2 — Auditoría solo de los chats de Mía
 - Muestra los chats que asignó Mía desde la V3.4 y, aparte, los que todavía trae ella. Los anteriores y los de otras cuentas no aparecen ni se pueden abrir.
 - Filtro por fecha de asignación.

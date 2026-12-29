@@ -10,7 +10,7 @@ import { conversationIdOf, inboxIdOf, isContact, isIncoming, messageOf, messages
 import { createPanelRouter } from "./panel/router.js";
 import { buildAnalytics } from "./inspector/analytics-service.js";
 
-export function createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit }) {
+export function createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit, stats }) {
   const router = express.Router();
   const inspectorPublicPath = fileURLToPath(new URL("./inspector/public/", import.meta.url));
   router.use("/inspector/assets", express.static(inspectorPublicPath, {
@@ -102,7 +102,7 @@ export function createRouter({ config, memories, buffer, inspectorEvents, adviso
     }
   });
 
-  router.use("/panel", createPanelRouter({ config, audit, advisors, chatwoot, authorized: inspectorAdminAuthorized }));
+  router.use("/panel", createPanelRouter({ config, audit, stats, advisors, chatwoot, authorized: inspectorAdminAuthorized }));
 
   router.get("/", (_req, res) => res.json({
     service: "martcom-ai-sales-intelligence",

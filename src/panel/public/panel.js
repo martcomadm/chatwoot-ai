@@ -2,7 +2,7 @@ const KEY = "mia_panel_key";
 const DAYS = [[1, "L", "lunes"], [2, "M", "martes"], [3, "M", "miércoles"], [4, "J", "jueves"], [5, "V", "viernes"], [6, "S", "sábado"], [0, "D", "domingo"]];
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let key = "", data = null, chats = [], filter = "all", selected = null, view = location.hash === "#auditoria" ? "audit" : "advisors", saving = Promise.resolve();
+let key = "", data = null, chats = [], filter = "all", selected = null, view = { "#auditoria": "audit", "#estadisticas": "stats" }[location.hash] || "advisors", saving = Promise.resolve();
 try { key = sessionStorage.getItem(KEY) || ""; } catch {}
 
 async function api(path, options = {}) {
@@ -118,11 +118,10 @@ function renderAudit() {
 }
 let auditSeq = 0;
 const isoDay = back => new Date(Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date()) + "T00:00:00Z") - back * 864e5).toISOString().slice(0, 10);
-function syncDates() {
-  const period = $("period").value;
+function syncDates(period = $("period").value, from = $("from"), to = $("to")) {
   if (period !== "custom") {
-    $("to").value = isoDay(period === "yesterday" ? 1 : 0);
-    $("from").value = isoDay({ today: 0, yesterday: 1 }[period] ?? Number(period) - 1);
+    to.value = isoDay(period === "yesterday" ? 1 : 0);
+    from.value = isoDay({ today: 0, yesterday: 1 }[period] ?? Number(period) - 1);
   }
 }
 async function loadAudit() {
@@ -211,12 +210,116 @@ for (const id of ["from", "to"]) $(id).addEventListener("change", () => {
   reload();
 });
 
+/* ---------- Estadísticas ---------- */
+const KINDS = { datos: "Datos completos", pide_asesor: "Pidió un asesor", pago: "Reportó un pago", molestia: "Estaba molesto", especial: "Trámite especial", proveedor: "Proveedor", otro: "Otro" };
+const DAY_LONG = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const hourText = h => h === 0 || h === 24 ? "12 a.m." : h === 12 ? "12 p.m." : h < 12 ? `${h} a.m.` : `${h - 12} p.m.`;
+function span(ms) {
+  if (ms === null || ms === undefined) return "Sin datos";
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s} s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  if (m < 1440) return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+  return `${Math.floor(m / 1440)} d${Math.floor(m % 1440 / 60) ? ` ${Math.floor(m % 1440 / 60)} h` : ""}`;
+}
+const share = (a, b) => b ? `${Math.round(a / b * 100)}%` : "Sin datos";
+const chatsText = n => n === 1 ? "1 chat" : `${n} chats`;
+const tile = (label, value, note) => `<div class="tile"><span>${esc(label)}</span><b>${esc(value)}</b><small>${esc(note)}</small></div>`;
+function bars(items, text = item => String(item.n)) {
+  const max = Math.max(...items.map(item => item.n), 1);
+  return `<div class="bars">${items.map(item => `<div class="bar" data-tip="${esc(item.label)}: ${esc(item.tip || item.n)}"><span>${esc(item.label)}</span><i><u style="width:${item.n / max * 100}%"></u></i><b>${esc(text(item))}</b></div>`).join("")}</div>`;
+}
+const box = (title, note, body, wide = false) => `<section class="card${wide ? " wide" : ""}"><h2>${esc(title)}</h2>${note ? `<p class="hint">${esc(note)}</p>` : ""}${body}</section>`;
+function heatmap(rows) {
+  const max = Math.max(...rows.flat());
+  if (!max) return '<p class="empty">Sin mensajes en este periodo.</p>';
+  return `<div class="scroll"><table class="heat"><thead><tr><th></th>${Array.from({ length: 24 }, (_, h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${[1, 2, 3, 4, 5, 6, 0].map(d => `<tr><th scope="row">${DAY_LONG[d]}</th>${rows[d].map((n, h) => { const p = n / max; return `<td data-tip="${DAY_LONG[d]}, ${hourText(h)}: ${n} ${n === 1 ? "mensaje" : "mensajes"}" class="${p > .55 ? "dark" : ""}" style="background:${n ? `color-mix(in srgb, #0b6b57 ${Math.round(12 + p * 88)}%, #fff)` : "transparent"}">${n || ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function columns(items) {
+  const max = Math.max(...items.map(i => i.n), 1);
+  return `<div class="scroll"><div class="cols">${items.map(i => `<div class="col" data-tip="${esc(i.tip)}"><b>${i.n || ""}</b><i style="height:${i.n / max * 130}px"></i><span>${esc(i.label)}</span></div>`).join("")}</div></div>`;
+}
+function renderStats(s) {
+  const c = s.settings, minutes = `${c.target} min`;
+  $("sSettings").querySelector("summary").textContent = `Horario de atención: ${hourText(c.from)} a ${hourText(c.to)} · Meta del asesor: ${minutes}`;
+  $("sNotice").innerHTML = [s.pendientes && `Leyendo ${chatsText(s.pendientes)} de Chatwoot. Los números se completan solos.`, s.sin_leer && `No se pudieron leer ${chatsText(s.sin_leer)}. Se intenta de nuevo en un minuto.`, s.truncated && "El periodo tiene demasiados chats o es muy antiguo; pueden faltar algunos."].filter(Boolean).map(t => `<p class="notice">${esc(t)}</p>`).join("");
+  if (!s.asignados && !s.con_mia) { $("sBody").innerHTML = `<p class="empty">${s.pendientes ? "Calculando…" : "Mía no ha asignado chats en este periodo."}</p>`; return; }
+  const advisorRows = s.asesores.map(a => `<tr><th scope="row">${esc(a.nombre)}</th><td>${a.asignados}</td><td class="${a.sin_contestar ? "warn" : ""}">${a.sin_contestar}</td><td>${esc(span(a.primera.mediana))}</td><td>${esc(span(a.primera.p90))}</td><td>${esc(share(a.cumplen, a.medibles))}</td><td>${esc(span(a.siguientes.mediana))}</td><td>${a.cerrados}</td></tr>`).join("");
+  const dayLabel = f => new Date(f + "T12:00:00Z").toLocaleDateString("es-MX", { day: "numeric", month: "short", timeZone: "UTC" });
+  const hours = s.horas.filter(h => h.n);
+  $("sBody").innerHTML = `<div class="tiles">
+    ${tile("Cumplen la meta", share(s.cumplen, s.medibles), `${s.cumplen} de ${chatsText(s.medibles)} con asesor en ${minutes} o menos`)}
+    ${tile("Primera respuesta del asesor", span(s.primera.mediana), s.primera.n ? `9 de cada 10 en ${span(s.primera.p90)} o menos` : "Nadie ha contestado todavía")}
+    ${tile("Chats que el asesor no ha contestado", s.sin_contestar, `de ${s.asignados} asignados`)}
+    ${tile("Clientes esperando ahora", s.esperando.length, s.esperando.length ? `El que más: ${span(s.esperando[0].espera)}` : "Nadie espera respuesta")}
+    ${tile("Respuesta de Mía", span(s.mia.mediana), s.mia.n ? `9 de cada 10 en ${span(s.mia.p90)} o menos` : "Sin respuestas")}
+    ${tile("De que escribe a que se asigna", span(s.asignacion.mediana), s.asignacion.n ? `9 de cada 10 en ${span(s.asignacion.p90)} o menos` : "Sin asignaciones")}
+    ${tile("Respuestas siguientes del asesor", span(s.siguientes.mediana), `${s.siguientes.n} respuestas medidas`)}
+    ${tile("Mensajes fuera de horario", share(s.fuera_horario, s.mensajes_cliente), `${s.fuera_horario} de ${s.mensajes_cliente} mensajes de clientes`)}
+  </div><div class="cards">
+    ${box("Por asesor", "Los tiempos son la mediana: la mitad de los chats tardó menos y la otra mitad, más.", advisorRows ? `<div class="scroll"><table><thead><tr><th>Asesor</th><th>Asignados</th><th>Sin contestar</th><th>Primera respuesta</th><th>9 de cada 10</th><th>Cumple meta</th><th>Siguientes</th><th>Cerrados</th></tr></thead><tbody>${advisorRows}</tbody></table></div>` : '<p class="empty">Sin chats asignados.</p>', true)}
+    ${s.esperando.length ? box("Clientes esperando respuesta ahora", "", `<div class="scroll"><table><thead><tr><th>Cliente</th><th>Lo atiende</th><th>Espera</th></tr></thead><tbody>${s.esperando.slice(0, 15).map(w => `<tr><th scope="row"><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.nombre || "Sin nombre")}</a></th><td>${esc(w.asesor)}</td><td>${esc(span(w.espera))}</td></tr>`).join("")}</tbody></table></div>${s.esperando.length > 15 ? `<p class="hint">Y ${s.esperando.length - 15} más.</p>` : ""}`, true) : ""}
+    ${box("Cuánto tarda el asesor en contestar", "Chats según su primera respuesta.", bars(s.distribucion.map(d => ({ ...d, tip: `${chatsText(d.n)} (${share(d.n, s.asignados)})` }))))}
+    ${box("Primera respuesta según la hora de asignación", "Mediana por hora del día.", hours.length ? bars(hours.map(h => ({ label: hourText(h.hora), n: h.mediana, tip: `${span(h.mediana)} en ${chatsText(h.n)}`, chats: h.n })), i => span(i.n)) : '<p class="empty">Sin respuestas todavía.</p>')}
+    ${box("Cuándo escriben los clientes", "Mensajes por día de la semana y hora (0 a 23).", heatmap(s.calor), true)}
+    ${s.dias.length > 1 ? box("Chats asignados por día", "", columns(s.dias.map(d => ({ label: dayLabel(d.fecha), n: d.asignados, tip: `${dayLabel(d.fecha)}: ${chatsText(d.asignados)}, cumple meta ${share(d.cumplen, d.medibles)}` }))), true) : ""}
+    ${s.motivos.length ? box("Por qué se asignaron", `Con todos los datos: ${share(s.completos, s.asignados)}.`, bars(s.motivos.map(m => ({ ...m, label: KINDS[m.label] || m.label })))) : ""}
+    ${s.necesidades.length ? box("Qué buscan los clientes", "Un cliente puede buscar varias cosas.", bars(s.necesidades.slice(0, 8))) : ""}
+  </div>`;
+}
+let statsSeq = 0, statsTimer = null, settingsLoaded = false;
+async function loadStats() {
+  const seq = ++statsSeq;
+  clearTimeout(statsTimer);
+  syncDates($("sPeriod").value, $("sFrom"), $("sTo"));
+  $("sUpdated").textContent = "Calculando…";
+  let s;
+  try { s = await api(`/stats?${new URLSearchParams({ desde: $("sFrom").value, hasta: $("sTo").value, horario: $("sMode").value })}`); }
+  catch (error) { if (seq === statsSeq) $("sUpdated").textContent = "No se actualizó"; throw error; }
+  if (seq !== statsSeq) return;
+  $("sUpdated").textContent = `Actualizado ${new Date().toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}`;
+  if (!settingsLoaded) {
+    settingsLoaded = true;
+    $("setFrom").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${hourText(h)}</option>`).join("");
+    $("setTo").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h + 1}">${hourText(h + 1)}</option>`).join("");
+    $("setDays").innerHTML = DAYS.map(([day, letter, name]) => `<label title="${name}"><input type="checkbox" value="${day}" aria-label="${name}" ${s.settings.days.includes(day) ? "checked" : ""}><span>${letter}</span></label>`).join("");
+    $("setFrom").value = s.settings.from; $("setTo").value = s.settings.to; $("setTarget").value = s.settings.target;
+  }
+  renderStats(s);
+  statsTimer = setTimeout(() => { if (view === "stats" && !$("app").hidden && !document.hidden) loadStats().catch(() => {}); }, s.pendientes ? 3000 : 60000);
+}
+const reloadStats = () => loadStats().catch(e => toast(e.message, true));
+$("sPeriod").addEventListener("change", () => { if ($("sPeriod").value === "custom") $("sFrom").focus(); else reloadStats(); });
+$("sMode").addEventListener("change", reloadStats);
+for (const id of ["sFrom", "sTo"]) $(id).addEventListener("change", () => {
+  $("sPeriod").value = "custom";
+  if (!$("sFrom").value || !$("sTo").value) return;
+  if ($("sFrom").value > $("sTo").value) $(id === "sFrom" ? "sTo" : "sFrom").value = $(id).value;
+  reloadStats();
+});
+$("settingsForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const days = [...$("setDays").querySelectorAll("input:checked")].map(i => Number(i.value));
+  try { await api("/stats/settings", { method: "PUT", body: JSON.stringify({ from: Number($("setFrom").value), to: Number($("setTo").value), target: Number($("setTarget").value), days }) }); toast("Guardado"); await loadStats(); }
+  catch (error) { toast(error.message, true); }
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden && view === "stats" && !$("app").hidden) reloadStats(); });
+$("sBody").addEventListener("pointermove", event => {
+  const mark = event.target.closest("[data-tip]"), tip = $("tip");
+  tip.hidden = !mark;
+  if (!mark) return;
+  tip.textContent = mark.dataset.tip;
+  tip.style.left = `${Math.min(event.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${Math.max(8, event.clientY - tip.offsetHeight - 10)}px`;
+});
+$("sBody").addEventListener("pointerleave", () => { $("tip").hidden = true; });
+
 async function show(next) {
   view = next;
   document.querySelectorAll("[data-view]").forEach(b => b.dataset.view === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  $("advisors").hidden = view !== "advisors"; $("audit").hidden = view !== "audit"; document.body.classList.toggle("wide", view === "audit");
-  history.replaceState(null, "", view === "audit" ? "#auditoria" : location.pathname);
-  await (view === "audit" ? loadAudit() : loadAdvisors());
+  $("advisors").hidden = view !== "advisors"; $("audit").hidden = view !== "audit"; $("stats").hidden = view !== "stats"; document.body.classList.toggle("wide", view !== "advisors");
+  history.replaceState(null, "", { audit: "#auditoria", stats: "#estadisticas" }[view] || location.pathname);
+  await { audit: loadAudit, stats: loadStats, advisors: loadAdvisors }[view]();
 }
 document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => show(b.dataset.view).catch(e => toast(e.message, true))));
 async function enter() {

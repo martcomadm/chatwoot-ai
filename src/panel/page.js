@@ -24,6 +24,7 @@ export function panelPage() {
     <nav>
       <button type="button" data-view="advisors" aria-current="page">Asesores</button>
       <button type="button" data-view="audit">Auditoría</button>
+      <button type="button" data-view="stats">Estadísticas</button>
     </nav>
     <button type="button" id="logout" class="plain">Salir</button>
   </header>
@@ -53,8 +54,28 @@ export function panelPage() {
         <article id="auditDetail" class="detail"><p class="empty">Elige un chat para revisarlo.</p></article>
       </div>
     </section>
+    <section id="stats" hidden>
+      <div class="filters">
+        <select id="sPeriod" aria-label="Periodo"><option value="today">Hoy</option><option value="yesterday">Ayer</option><option value="7" selected>Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="custom">Elegir fechas</option></select>
+        <label class="date">Desde <input id="sFrom" type="date"></label>
+        <label class="date">Hasta <input id="sTo" type="date"></label>
+        <select id="sMode" aria-label="Cómo se cuenta el tiempo"><option value="0">Tiempo real completo</option><option value="1">Solo horario de atención</option></select>
+        <small id="sUpdated"></small>
+      </div>
+      <details id="sSettings"><summary></summary>
+        <form id="settingsForm" class="settings">
+          <label>Abre <select id="setFrom"></select></label><label>Cierra <select id="setTo"></select></label>
+          <div class="days" id="setDays"></div>
+          <label>Meta para contestar <input id="setTarget" type="number" min="1" max="1440" required> min</label>
+          <button type="submit" class="primary">Guardar</button>
+        </form>
+      </details>
+      <div id="sNotice"></div>
+      <div id="sBody"></div>
+    </section>
   </main>
 </div>
+<div id="tip" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>`;
