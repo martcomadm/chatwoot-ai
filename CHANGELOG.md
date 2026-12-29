@@ -1,3 +1,6 @@
+## Core V3.4.1 — Quitar usuarios del panel
+- Botón Quitar en cada usuario y lista de Quitados para regresarlos. No modifica Chatwoot.
+
 ## Core V3.4.0 — Mía junta datos y asigna
 - Se presenta siempre como Mía, asistente virtual. Ya no usa el nombre de un asesor ni vende o cotiza.
 - Pide necesidad, nombre, edad, ocupación y CURP. El NSS se pide una sola vez; si no lo tiene o no contesta en 10 minutos, asigna igual.

@@ -1,3 +1,5 @@
+import { CORE_VERSION } from "../version.js";
+
 export function panelPage() {
   return `<!doctype html>
 <html lang="es">
@@ -5,8 +7,8 @@ export function panelPage() {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mía · Panel de asesores</title>
-<link rel="stylesheet" href="/panel/assets/panel.css">
-<script src="/panel/assets/panel.js" defer></script>
+<link rel="stylesheet" href="/panel/assets/panel.css?v=${CORE_VERSION}">
+<script src="/panel/assets/panel.js?v=${CORE_VERSION}" defer></script>
 </head>
 <body>
 <form id="login" class="login">
@@ -33,6 +35,7 @@ export function panelPage() {
       <p class="hint">Prende al asesor y marca los días que trabaja. Los cambios se guardan solos. Cada chat le toca a quien lleva más tiempo sin recibir uno.</p>
       <div id="advisorList" class="rows"></div>
       <details id="others"><summary></summary><div id="otherList" class="rows"></div></details>
+      <details id="removed"><summary></summary><div id="removedList" class="rows"></div></details>
     </section>
     <section id="chats" hidden>
       <div class="filters">

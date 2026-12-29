@@ -23,6 +23,7 @@ h2{font-size:19px;margin:26px 0 2px}.hint{margin:0 0 14px;color:var(--soft);max-
 .days{display:flex;gap:5px}.days label{position:relative;cursor:pointer}.days input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .days span{display:grid;place-items:center;width:36px;height:36px;border-radius:8px;border:1px solid #9fb2ac;font-weight:600;color:var(--soft)}
 .days input:checked+span{background:var(--main);border-color:var(--main);color:#fff}.off .days{opacity:.35}.off .days input{cursor:default}
+.remove,.restore{border:1px solid var(--line);background:none;border-radius:8px;padding:7px 12px;font-size:14px}.remove{color:var(--bad)}.remove:hover{background:var(--badbg)}.restore{color:var(--main)}.restore:hover{background:var(--tint)}
 details{margin-top:18px}summary{cursor:pointer;padding:10px 0;color:var(--main);font-weight:600}
 .filters{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}.filters select{padding:9px 12px;border:1px solid #9fb2ac;border-radius:8px;background:var(--card)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px}.chips button[aria-pressed=true]{background:var(--main);border-color:var(--main);color:#fff}
@@ -32,5 +33,5 @@ td a{color:var(--main);font-weight:600}td small{display:block}.time{white-space:
 .tag{display:inline-block;padding:2px 9px;border-radius:6px;background:#e8eeec;font-size:14px;font-weight:600}.tag.ok{background:var(--tint);color:var(--main)}.tag.bad{background:var(--badbg);color:var(--bad)}
 .empty{padding:22px;text-align:center;color:var(--soft);margin:0}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,80px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:10px;opacity:0;transition:.18s;pointer-events:none;max-width:90vw}#toast.show{transform:translate(-50%,0);opacity:1}#toast.bad{background:var(--bad)}
-@media(max-width:640px){header{padding:8px 12px;gap:8px}header strong{display:none}main{padding:16px 12px}.row{flex-wrap:wrap}.days{flex-basis:100%;justify-content:space-between}.days span{width:40px;height:40px}th,td{padding:10px 12px}}
+@media(max-width:640px){header{padding:8px 12px;gap:8px}header strong{display:none}main{padding:16px 12px}.row{flex-wrap:wrap}.days{order:1;flex-basis:100%;justify-content:space-between}.days span{width:40px;height:40px}th,td{padding:10px 12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

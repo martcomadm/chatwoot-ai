@@ -36,3 +36,15 @@ test("los chats dicen qué falta y no exponen la CURP", async t => {
   const { call } = await start(t); const text = await (await call("/api/chats")).text();
   assert.doesNotMatch(text, /SECRETA/); assert.deepEqual(JSON.parse(text).items[0].faltan, ["necesidad", "edad", "ocupación", "CURP"]);
 });
+test("quitar a un usuario: deja de recibir chats, queda oculto y se puede regresar", async t => {
+  const { call, advisors } = await start(t);
+  const find = async id => (await (await call("/api/advisors")).json()).advisors.find(a => a.id === id);
+  for (const id of [1, 5]) {
+    assert.equal((await call(`/api/advisors/${id}`, { method: "DELETE", body: JSON.stringify({ name: "Nuevo" }) })).status, 200);
+    assert.equal((await find(id)).hidden, true);
+  }
+  assert.deepEqual(advisors.queueFor(1), []);
+  await call("/api/advisors/1", { method: "PUT", body: JSON.stringify({ active: false, days: [] }) });
+  assert.equal((await find(1)).hidden, false);
+  assert.equal((await call("/api/advisors/1", { method: "DELETE", headers: { "x-inspector-admin-token": "otra" } })).status, 401);
+});

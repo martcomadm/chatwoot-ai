@@ -84,6 +84,19 @@ export class AdvisorStore {
     return Object.entries(this.state.assignments).filter(([, item]) => item.at >= iso).map(([id, item]) => ({ conversation_id: Number(id), ...item }));
   }
 
+  // Quita a alguien del panel (no lo borra de Chatwoot). Sus chats ya asignados no cambian.
+  remove({ id, name }) {
+    return this.exclusive(() => {
+      const agentId = Number(id);
+      if (!Number.isInteger(agentId) || agentId <= 0) throw new Error("Asesor inválido");
+      let advisor = this.state.advisors.find(item => item.id === agentId);
+      if (!advisor) this.state.advisors.push(advisor = { id: agentId, name: String(name || `Agente ${agentId}`).trim().slice(0, 80) });
+      Object.assign(advisor, { active: false, days: [], hidden: true });
+      this.write();
+    });
+  }
+
+  // Guardar a alguien también lo regresa al panel si estaba quitado.
   save({ id, name, active, days }) {
     return this.exclusive(() => {
       const agentId = Number(id);
@@ -91,7 +104,7 @@ export class AdvisorStore {
       const nextDays = cleanDays(days);
       if (active && !nextDays.length) throw new Error("Elige al menos un día para que reciba chats");
       const current = this.state.advisors.find(advisor => advisor.id === agentId);
-      const next = { ...(current || {}), id: agentId, name: String(name || current?.name || `Agente ${agentId}`).trim().slice(0, 80), active: Boolean(active), days: nextDays };
+      const next = { ...(current || {}), id: agentId, name: String(name || current?.name || `Agente ${agentId}`).trim().slice(0, 80), active: Boolean(active), days: nextDays, hidden: false };
       if (current) Object.assign(current, next); else this.state.advisors.push(next);
       this.write();
       return structuredClone(next);

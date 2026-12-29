@@ -63,7 +63,7 @@ export function createPanelRouter({ config, memories, advisors, chatwoot, author
       byId.set(id, { id, active: false, days: [], ...byId.get(id), name, missing: false });
     }
     const items = [...byId.values()]
-      .map(advisor => ({ id: advisor.id, name: advisor.name, active: advisor.active, days: advisor.days, missing: advisor.missing, today: counts[advisor.id] || 0 }))
+      .map(advisor => ({ id: advisor.id, name: advisor.name, active: advisor.active, days: advisor.days, missing: advisor.missing, hidden: Boolean(advisor.hidden), today: counts[advisor.id] || 0 }))
       .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "es"));
     res.json({
       today, todayName: DAY_NAMES[today], enabled: config.handoff.enabled, directoryOk: Array.isArray(directory),
@@ -75,6 +75,11 @@ export function createPanelRouter({ config, memories, advisors, chatwoot, author
 
   router.put("/api/advisors/:id", express.json(), async (req, res) => {
     try { res.json({ ok: true, advisor: await advisors.save({ id: req.params.id, name: req.body?.name, active: req.body?.active === true, days: req.body?.days }) }); }
+    catch (error) { res.status(400).json({ error: error.message }); }
+  });
+
+  router.delete("/api/advisors/:id", express.json(), async (req, res) => {
+    try { await advisors.remove({ id: req.params.id, name: req.body?.name }); res.json({ ok: true }); }
     catch (error) { res.status(400).json({ error: error.message }); }
   });
 

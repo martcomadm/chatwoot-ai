@@ -30,10 +30,13 @@ function advisorRow(a) {
   return `<div class="row${a.active ? "" : " off"}" data-id="${a.id}">
     <label class="switch"><input type="checkbox" data-active aria-label="${esc(a.name)} recibe chats" ${a.active ? "checked" : ""}><i></i></label>
     <div class="who"><b>${esc(a.name)}</b>${a.active || a.today || a.missing ? info : ""}</div>
-    <div class="days">${days}</div></div>`;
+    <div class="days">${days}</div>
+    <button type="button" class="remove" data-remove aria-label="Quitar a ${esc(a.name)}">Quitar</button></div>`;
 }
+const removedRow = a => `<div class="row off" data-id="${a.id}"><div class="who"><b>${esc(a.name)}</b></div><button type="button" class="restore" data-restore aria-label="Regresar a ${esc(a.name)}">Regresar</button></div>`;
 function renderAdvisors() {
-  const known = data.advisors.filter(a => a.active || a.days.length), others = data.advisors.filter(a => !a.active && !a.days.length);
+  const visible = data.advisors.filter(a => !a.hidden), removed = data.advisors.filter(a => a.hidden && !a.missing);
+  const known = visible.filter(a => a.active || a.days.length), others = visible.filter(a => !a.active && !a.days.length);
   const notes = [];
   if (!data.enabled) notes.push("La asignación automática está apagada en el servidor (AUTO_HANDOFF).");
   if (data.uncovered.length) notes.push(`Nadie recibe chats en: ${data.uncovered.join(", ")}. Esos días los clientes se quedan esperando con Mía.`);
@@ -47,6 +50,9 @@ function renderAdvisors() {
   if (!known.length) $("others").open = true;
   $("others").querySelector("summary").textContent = `Otros usuarios de Chatwoot (${others.length})`;
   $("otherList").innerHTML = others.map(advisorRow).join("");
+  $("removed").hidden = !removed.length;
+  $("removed").querySelector("summary").textContent = `Quitados (${removed.length})`;
+  $("removedList").innerHTML = removed.map(removedRow).join("");
 }
 async function loadAdvisors() { data = await api("/advisors"); renderAdvisors(); }
 
@@ -70,6 +76,21 @@ $("advisors").addEventListener("change", event => {
     catch (error) { toast(`No se guardó: ${error.message}`, true); }
     await loadAdvisors();
     document.querySelector(`[aria-label="${CSS.escape(focus)}"]`)?.focus();
+  }).catch(() => {});
+});
+
+$("advisors").addEventListener("click", event => {
+  const button = event.target.closest("[data-remove],[data-restore]");
+  if (!button) return;
+  const advisor = data.advisors.find(a => a.id === Number(button.closest(".row").dataset.id));
+  const removing = button.matches("[data-remove]");
+  if (removing && advisor.active && !confirm(`¿Quitar a ${advisor.name}?\n\nYa no recibirá chats nuevos. Su usuario de Chatwoot y sus chats actuales no cambian.`)) return;
+  button.disabled = true;
+  const body = JSON.stringify({ name: advisor.name, active: false, days: [] });
+  saving = saving.then(async () => {
+    try { await api(`/advisors/${advisor.id}`, { method: removing ? "DELETE" : "PUT", body }); toast(removing ? `Quitaste a ${advisor.name}` : `${advisor.name} está de vuelta en Otros usuarios`); }
+    catch (error) { toast(`No se guardó: ${error.message}`, true); }
+    await loadAdvisors();
   }).catch(() => {});
 });
 
