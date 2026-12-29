@@ -11,6 +11,8 @@ function norm(value) {
 
 // "cuanto" aparece seguido como error de dedo de "cuento" ("no cuánto con dinero").
 const NO_MONEY_RE = [
+  // 29-dic (#13936): "ahorita no estoy trabajando como para empezar a pagar" recibió "gracias por tu tiempo".
+  /\bno (?:estoy trabajando|trabajo|tengo trabajo)\b.{0,20}\b(?:como )?para (?:empezar a |poder )?pagar\b/,
   // 22-dic (#13530): "¿cómo puedo pagar esos 1100 pesos si no trabajo?" recibió "gracias por tu tiempo".
   /\bcomo (?:puedo|voy a|le hago para|podria|le hago pa) pagar\b.{0,60}\bsi no (?:trabajo|tengo (?:trabajo|empleo|chamba))\b|\bsi no (?:trabajo|tengo (?:trabajo|empleo))\b.{0,40}\bcomo (?:puedo|voy a|podria) pagar\b/,
   // 17-dic (#13243, #13271): "estoy desempleado y no puedo hacer pagos", "te voy a quedar mal con el pago, ¿de dónde lo saco?".
@@ -386,6 +388,8 @@ export function aiIntentDeferral(memory = {}, combinedText = "", ai = null, opti
   const text = String(combinedText || "");
   if (!text.trim() || text.length > 280 || /[?¿]/.test(text)) return null;
   if (memory.sales_cycle?.authorized || confirmsStart(text, memory)) return null;
+  // 29-dic (#13938): "Pues por el momento no tengo IMSS" contestaba la pregunta y recibió "tómate tu tiempo".
+  if (/\b(?:no (?:tengo|cuento con|estoy (?:dado de alta )?en el)|sin)\s+(?:imss|seguro(?: social)?|ims)\b/.test(norm(text).replace(/[.\s]+/g, " ")) && !/\b(?:lo pienso|pensarlo|despues|luego|mas adelante|te aviso|le aviso)\b/.test(norm(text))) return null;
   // Las mismas excepciones que las reglas: quiere llamar, o solo descarta el servicio médico.
   if (/\b(?:le|les|te)\s+(?:marco|llamo)\b/.test(norm(text))) return null;
   if (/\bno (?:me interesa|necesito|quiero|ocupo|busco)\b.{0,25}\b(?:el |lo del )?(?:seguro medico|servicio medico|atencion medica)\b/.test(norm(text))) return null;

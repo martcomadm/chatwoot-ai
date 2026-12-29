@@ -41,7 +41,7 @@ import { stopLabels } from "../chatwoot/labels.js";
 import { classifyIntent } from "../intent/intent-engine.js";
 import { analyzeReliability } from "../semantic/reliability.js";
 import { resolveNegationScope } from "../semantic/negation-scope-resolver.js";
-import { orchestrateConversation, startedBefore1997, directAnswerText } from "../orchestrator/conversation-orchestrator.js";
+import { orchestrateConversation, startedBefore1997, directAnswerText, detectDirectRequest } from "../orchestrator/conversation-orchestrator.js";
 import { extractConversationFacts } from "../orchestrator/fact-extractor.js";
 import { analyzeJudgment } from "../orchestrator/conversational-judgment.js";
 import { analyzePatience, sensitiveSlotSuppressed } from "../semantic/conversational-patience.js";
@@ -1007,7 +1007,8 @@ export class ConversationProcessor {
     if (teamRaw && !teamMatch) await this.record(conversationId, "team_answer_skipped", { id: teamRaw.id, phrase: teamRaw.matched_phrase, reason: teamRepeated ? "ya_enviada" : "hay_respuesta_mas_especifica" });
     const teamDecision = teamMatch ? { reply: teamMatch.answer, question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "", team_answer: teamMatch.id } : null;
     // Reactivación (5-nov): "sí" a una plantilla → recordatorio del plan con cierre, o el menú si no hay plan.
-    const reactivationReply = mediaDecision || adOpening ? null : reactivationReplyDecision(base, combinedText);
+    // 29-dic (#13580): "Ok. ¿Cuál es el costo?" a la plantilla de reactivación recibió el menú; una pregunta directa se contesta.
+    const reactivationReply = mediaDecision || adOpening || detectDirectRequest(combinedText) ? null : reactivationReplyDecision(base, combinedText);
     const noContactDecision = asksNoContact(combinedText) && !base.sales_cycle?.authorized ? { reply: "Entendido, ya no te enviaremos mensajes. Si más adelante quieres información sobre tu afiliación al IMSS, escríbenos por aquí y con gusto te ayudamos.", question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "" } : null;
     // 19-nov (#11839): alguien del equipo escribió desde Operaciones ("…gracias por recibir mi llamada, soy Adriana") y
     // a "👍👍" / "Gracias" Mia le pidió la CURP dos veces. Un agradecimiento a ese mensaje no necesita respuesta de Mia.
@@ -1022,10 +1023,15 @@ export class ConversationProcessor {
     const teamAsked = teamLast && /\b(?:llamada|llamar|llamarle|marcar|marcarle|marcamos|comunicamos|comunicara|horario)\b/i.test(String(lastTeam.text || ""));
     // 21-dic (#13521): "Buen día, sí, yo le aviso, gracias" o "lo voy a pensar" al mensaje del equipo no es solo
     // cortesía: Mia lo contesta como cliente que pospone (y queda programada la reactivación).
-    const teamAck = teamLast && ((isCourtesy(combinedText) && !detectDeferral(combinedText)) || (teamAsked && !/[?¿]/.test(combinedText) && !/\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b|\b\d{11}\b/i.test(combinedText)));
+    // 29-dic (#13821): "sí" a "¿usted está cotizando por parte de su trabajo?" (pregunta del equipo) no es solo cortesía.
+    const teamQuestion = teamLast && /[?¿]/.test(String(lastTeam.text || ""));
+    const teamAck = teamLast && ((isCourtesy(combinedText) && !detectDeferral(combinedText) && !teamQuestion) || (teamAsked && !/[?¿]/.test(combinedText) && !/\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b|\b\d{11}\b/i.test(combinedText)));
     // 1-dic (#11211): con prospectos también (la persona le llamó o le escribió en las últimas 24 h). Si el cliente le
     // dice que sí a iniciar o manda sus datos, Mia sí abre el expediente (caso Enedino, 20-oct).
-    const prospectMoves = !base.sales_cycle?.authorized && (confirmsStart(combinedText, base) || affirmsWithDocuments(combinedText) || /\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b|\b\d{11}\b/i.test(combinedText) || Boolean(mediaOnly));
+    const prospectMoves = !base.sales_cycle?.authorized && (confirmsStart(combinedText, base) || affirmsWithDocuments(combinedText) || /\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b|\b\d{11}\b/i.test(combinedText)
+      // 29-dic (#13779): un comprobante después del recordatorio de pago de una persona no es un prospecto avanzando;
+      // un archivo solo cuenta si Mia ya venía platicando con el cliente.
+      || (Boolean(mediaOnly) && Boolean(base.presentacion_realizada || base.sales_cycle?.recommended_plan)));
     if (personLast && (base.sales_cycle?.authorized || !prospectMoves)) {
       decision = protectDeterministicDecision({ reply: "", question_key: null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "" }, "person_answering");
       await this.record(conversationId, "person_answering_skip", { by: personLast.by, person_at: personLast.at, message_ids: messageIds.map(String) });

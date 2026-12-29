@@ -259,13 +259,16 @@ export function buildOnboardingDecision(memory = {}, combinedText = "") {
   }
   const nssResolution = memory?.operations?.nss_resolution || memory?.nss_resolution || null;
   const saysNoNss = /\b(no tengo|no cuento con|no se|no recuerdo|no conozco|no encuentro)\b.{0,30}\bnss\b/.test(text);
-  const saysNeverHadNss = /\b(nunca|jamas)\b.{0,25}\b(?:he tenido|tuve|he contado con|me han dado|me asignaron)?\s*nss\b|\bnunca he tenido seguro\b|\bnunca lo (?:tuve|he tenido)\b/.test(text);
+  const saysNeverHadNss = /\b(nunca|jamas)\b.{0,25}\b(?:he tenido|tuve|he contado con|me han dado|me asignaron)?\s*nss\b|\bnunca he tenido seguro\b|\bnunca lo (?:tuve|he tenido)\b/.test(text)
+    // 29-dic (#13914): para su hijo: "No tiene seguro, es primer vez" / "No tiene" recibió dos veces la petición del NSS.
+    || /\b(?:es|seria) (?:la |su |mi )?primer[ao]? vez\b|\bnunca (?:ha|han) tenido (?:seguro|imss|nss)\b|\bno (?:tiene|ha tenido) (?:seguro|imss|nss)\b.{0,40}\bprimer[ao]? vez\b/.test(text);
+  const saysNoNssShort = /^\W*no(?: (?:tiene|tengo|lo tiene|cuenta con (?:el|uno)))?\W*$/.test(text);
   // "Habíamos quedado que no lo tengo", "si usted pudiera localizármelo" (caso real 25-oct: se le repitió la solicitud).
   const saysNoItNss = /\b(?:no lo tengo|no lo se|no lo recuerdo|no lo encuentro|no se cual es|localiz\w*|buscarmelo|buscarlo)\b/.test(text) && !hasNssValue(combinedText);
   // 18-nov (caso Silverio): sin otros documentos pendientes, "continuar con los demás documentos pendientes" no
   // tenía sentido y cada "ok"/"gracias" recibía otra vez "Perfecto, ya recibimos tu documentación…".
   const otherMissing = (memory.operations.documents_missing || []).filter(k => k !== "nss");
-  if ((memory.operations.onboarding_next === "nss" || memory.operations.documents_missing?.[0] === "nss") && !nssResolution && (saysNoNss || saysNeverHadNss || saysNoItNss)) {
+  if ((memory.operations.onboarding_next === "nss" || memory.operations.documents_missing?.[0] === "nss") && !nssResolution && (saysNoNss || saysNeverHadNss || saysNoItNss || saysNoNssShort)) {
     const done = !otherMissing.length;
     return {
       reply: saysNeverHadNss
