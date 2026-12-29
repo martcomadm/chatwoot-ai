@@ -93,6 +93,22 @@ $("advisors").addEventListener("click", event => {
   }).catch(() => {});
 });
 
+/* ---------- Claro / oscuro ---------- */
+const THEME = "mia_panel_tema", systemDark = matchMedia("(prefers-color-scheme: dark)");
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("theme").textContent = theme === "dark" ? "Claro" : "Oscuro";
+  $("theme").setAttribute("aria-label", theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
+}
+const savedTheme = () => { try { return localStorage.getItem(THEME); } catch { return null; } };
+setTheme(document.documentElement.dataset.theme);
+$("theme").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  setTheme(next);
+  try { localStorage.setItem(THEME, next); } catch {}
+});
+systemDark.addEventListener("change", event => { if (!savedTheme()) setTheme(event.matches ? "dark" : "light"); });
+
 /* ---------- Auditoría ---------- */
 const FILTERS = [
   ["all", "Asignados por Mía", c => c.asignado], ["flag", "Con avisos", c => c.avisos.length], ["todo", "Por revisar", c => c.asignado && !c.revision],
@@ -234,7 +250,7 @@ const box = (title, note, body, wide = false) => `<section class="card${wide ? "
 function heatmap(rows) {
   const max = Math.max(...rows.flat());
   if (!max) return '<p class="empty">Sin mensajes en este periodo.</p>';
-  return `<div class="scroll"><table class="heat"><thead><tr><th></th>${Array.from({ length: 24 }, (_, h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${[1, 2, 3, 4, 5, 6, 0].map(d => `<tr><th scope="row">${DAY_LONG[d]}</th>${rows[d].map((n, h) => { const p = n / max; return `<td data-tip="${DAY_LONG[d]}, ${hourText(h)}: ${n} ${n === 1 ? "mensaje" : "mensajes"}" class="${p > .55 ? "dark" : ""}" style="background:${n ? `color-mix(in srgb, #0b6b57 ${Math.round(12 + p * 88)}%, #fff)` : "transparent"}">${n || ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+  return `<div class="scroll"><table class="heat"><thead><tr><th></th>${Array.from({ length: 24 }, (_, h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${[1, 2, 3, 4, 5, 6, 0].map(d => `<tr><th scope="row">${DAY_LONG[d]}</th>${rows[d].map((n, h) => { const p = n / max; return `<td data-tip="${DAY_LONG[d]}, ${hourText(h)}: ${n} ${n === 1 ? "mensaje" : "mensajes"}" class="${p > .55 ? "dark" : ""}${p > .75 ? " top" : ""}" style="background:${n ? `color-mix(in srgb, var(--mark) ${Math.round(12 + p * 88)}%, var(--card))` : "transparent"}">${n || ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 function columns(items) {
   const max = Math.max(...items.map(i => i.n), 1);

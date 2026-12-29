@@ -1,3 +1,6 @@
+## Core V3.6.1 — Modo oscuro en el panel
+- Sigue el modo del equipo y se puede cambiar con un botón; se recuerda en cada navegador.
+
 ## Core V3.6.0 — Estadísticas de servicio
 - `/panel#estadisticas`: primera respuesta del asesor, cumplimiento de meta, respuesta de Mía, tiempo hasta asignar, clientes esperando, horarios y resultados por asesor.
 - Tiempo real completo o solo horario de atención; horario y meta se editan ahí mismo.

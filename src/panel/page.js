@@ -7,6 +7,11 @@ export function panelPage() {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mía · Panel de asesores</title>
+<script>
+// Antes de pintar la página, para que no parpadee en claro.
+(function(){var t=null;try{t=localStorage.getItem("mia_panel_tema")}catch(e){}
+if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t})();
+</script>
 <link rel="stylesheet" href="/panel/assets/panel.css?v=${CORE_VERSION}">
 <script src="/panel/assets/panel.js?v=${CORE_VERSION}" defer></script>
 </head>
@@ -26,6 +31,7 @@ export function panelPage() {
       <button type="button" data-view="audit">Auditoría</button>
       <button type="button" data-view="stats">Estadísticas</button>
     </nav>
+    <button type="button" id="theme" class="plain"></button>
     <button type="button" id="logout" class="plain">Salir</button>
   </header>
   <main>
