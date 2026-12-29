@@ -1,3 +1,9 @@
+## Core V3.5.0 — Auditoría de chats
+- `/panel#auditoria`: todos los chats de la bandeja, leídos de Chatwoot, con conversación completa, datos y avisos.
+- Avisos: cliente sin respuesta por más de 15 minutos, asesor que no ha escrito, chat sin asesor y errores de Mía.
+- Revisión por chat (bien o con error) con nota. Se guarda en `/app/data/audit-reviews.json`.
+- Sustituye a la pestaña Chats.
+
 ## Core V3.4.1 — Quitar usuarios del panel
 - Botón Quitar en cada usuario y lista de Quitados para regresarlos. No modifica Chatwoot.
 

@@ -12,6 +12,8 @@ import { ConversationProcessor } from "./core/conversation-processor.js";
 import { MessageBuffer } from "./core/message-buffer.js";
 import { createRouter } from "./routes.js";
 import { InspectorEventStore } from "./inspector/event-store.js";
+import { AuditService } from "./audit/audit-service.js";
+import { ReviewStore } from "./audit/review-store.js";
 import { AdvisorStore, HandoffRouter } from "./handoff/index.js";
 
 try {
@@ -29,6 +31,7 @@ try {
     legacyFile: config.storage.handoffConfigFile,
     defaults: { weekday: config.handoff.weekdayAgents, saturday: config.handoff.saturdayAgents, sunday: config.handoff.sundayAgents },
   });
+  const audit = new AuditService({ config, chatwoot, memories, inspectorEvents, reviews: new ReviewStore(config.storage.reviewsFile) });
   const handoffRouter = new HandoffRouter({ config, store: advisors, chatwoot });
   const ai = new AiServices(openai, { ...config.openai, ...config.ai });
   const processor = new ConversationProcessor({ config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter });
@@ -43,7 +46,7 @@ try {
 
   const app = express();
   app.use(express.json({ limit: "4mb" }));
-  app.use(createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot }));
+  app.use(createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit }));
 
   app.listen(config.port, "0.0.0.0", () => {
     console.log(`MARTCOM AI V${CORE_VERSION} escuchando en puerto ${config.port}`);

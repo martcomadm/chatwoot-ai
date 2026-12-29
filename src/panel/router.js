@@ -2,7 +2,6 @@ import express from "express";
 import { fileURLToPath } from "node:url";
 import { DAY_NAMES } from "../handoff/advisor-store.js";
 import { dayOfWeek } from "../handoff/handoff-router.js";
-import { hasNeed, missingData, needText } from "../core/capture.js";
 import { panelPage } from "./page.js";
 
 function dayKey(value, timezone) {
@@ -10,26 +9,15 @@ function dayKey(value, timezone) {
   return Number.isNaN(date.getTime()) ? null : new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
-export function chatRow(memory, config) {
-  const handoff = memory.handoff || {};
-  const status = handoff.status === "completed" ? "asignado"
-    : handoff.status === "pending" ? "sin_asesor"
-      : ["manual", "external"].includes(handoff.status) ? "atendido" : "con_mia";
-  return {
-    id: memory.id,
-    nombre: memory.nombre || null,
-    necesidad: hasNeed(memory) ? needText(memory) : null,
-    status,
-    asesor: handoff.agent_name || null,
-    motivo: handoff.reason || null,
-    error: status === "sin_asesor" ? handoff.last_error : null,
-    faltan: missingData(memory),
-    hora: status === "asignado" ? handoff.assigned_at : memory.actualizado_en,
-    url: `${config.chatwoot.baseUrl}/app/accounts/${config.chatwoot.accountId}/conversations/${memory.id}`,
-  };
+// Inicio (medianoche local) del día de hace `days - 1` días.
+export function periodStart(days, timezone, now = Date.now()) {
+  const wanted = dayKey(now - (days - 1) * 24 * 60 * 60 * 1000, timezone);
+  let time = Date.parse(`${wanted}T00:00:00Z`) - 14 * 60 * 60 * 1000;
+  while (dayKey(time, timezone) < wanted) time += 15 * 60 * 1000;
+  return time;
 }
 
-export function createPanelRouter({ config, memories, advisors, chatwoot, authorized }) {
+export function createPanelRouter({ config, audit, advisors, chatwoot, authorized }) {
   const router = express.Router();
   const timezone = config.ai.timezone;
   router.use("/assets", express.static(fileURLToPath(new URL("./public/", import.meta.url)), { fallthrough: false, maxAge: "5m" }));
@@ -83,13 +71,22 @@ export function createPanelRouter({ config, memories, advisors, chatwoot, author
     catch (error) { res.status(400).json({ error: error.message }); }
   });
 
-  router.get("/api/chats", (req, res) => {
-    const days = Math.min(31, Math.max(1, Number(req.query.days) || 1));
-    const from = dayKey(Date.now() - (days - 1) * 24 * 60 * 60 * 1000, timezone);
-    const items = memories.list()
-      .filter(memory => (dayKey(memory.actualizado_en, timezone) || "") >= from)
-      .map(memory => chatRow(memory, config));
-    res.json({ items });
+  const handle = fn => async (req, res) => {
+    try { res.json(await fn(req)); }
+    catch (error) {
+      console.warn(`Auditoría: ${error.message}`);
+      res.status(error.status || 502).json({ error: error.status ? error.message : "Chatwoot no respondió. Intenta de nuevo en un momento." });
+    }
+  };
+  router.get("/api/audit", handle(async req => {
+    const days = Math.min(31, Math.max(1, Math.floor(Number(req.query.days)) || 1));
+    const from = periodStart(days, timezone);
+    return { from, ...(await audit.list(from)) };
+  }));
+  router.get("/api/audit/:id(\\d+)", handle(req => audit.detail(Number(req.params.id))));
+  router.put("/api/audit/:id(\\d+)/review", express.json(), (req, res) => {
+    try { res.json({ ok: true, revision: audit.reviews.set(req.params.id, { result: req.body?.result ?? null, note: req.body?.note, activityAt: req.body?.activityAt }) }); }
+    catch (error) { res.status(400).json({ error: error.message }); }
   });
   return router;
 }

@@ -20,6 +20,13 @@ export class ChatwootApi {
       method: "POST", body: JSON.stringify({ content, message_type: "outgoing", private: isPrivate }),
     });
   }
+  listConversations(page = 1) {
+    const query = new URLSearchParams({ inbox_id: this.config.inboxId, status: "all", assignee_type: "all", sort_by: "last_activity_at_desc", page });
+    return this.request(`/api/v1/accounts/${this.config.accountId}/conversations?${query}`);
+  }
+  listMessages(id, before = null) {
+    return this.request(`/api/v1/accounts/${this.config.accountId}/conversations/${id}/messages${before ? `?before=${Number(before)}` : ""}`);
+  }
   listAgents() { return this.request(`/api/v1/accounts/${this.config.accountId}/agents`); }
   assignConversation(id, assigneeId) {
     return this.request(`/api/v1/accounts/${this.config.accountId}/conversations/${id}/assignments`, {

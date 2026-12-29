@@ -23,7 +23,7 @@ export function panelPage() {
     <strong>Panel de Mía</strong>
     <nav>
       <button type="button" data-view="advisors" aria-current="page">Asesores</button>
-      <button type="button" data-view="chats">Chats</button>
+      <button type="button" data-view="audit">Auditoría</button>
     </nav>
     <button type="button" id="logout" class="plain">Salir</button>
   </header>
@@ -37,15 +37,18 @@ export function panelPage() {
       <details id="others"><summary></summary><div id="otherList" class="rows"></div></details>
       <details id="removed"><summary></summary><div id="removedList" class="rows"></div></details>
     </section>
-    <section id="chats" hidden>
+    <section id="audit" hidden>
+      <div id="auditNotice"></div>
       <div class="filters">
         <select id="days" aria-label="Periodo"><option value="1">Hoy</option><option value="2">Desde ayer</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option></select>
-        <div id="statusFilter" class="chips"></div>
+        <input id="search" type="search" placeholder="Buscar cliente, asesor o número" aria-label="Buscar chat">
+        <small id="updated"></small>
       </div>
-      <div class="scroll"><table>
-        <thead><tr><th>Cliente</th><th>Necesidad</th><th>Situación</th><th>Hora</th></tr></thead>
-        <tbody id="chatRows"></tbody>
-      </table></div>
+      <div id="auditFilter" class="chips"></div>
+      <div id="auditLayout" class="audit">
+        <div id="auditList" class="rows"></div>
+        <article id="auditDetail" class="detail"><p class="empty">Elige un chat para revisarlo.</p></article>
+      </div>
     </section>
   </main>
 </div>

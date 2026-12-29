@@ -4,7 +4,7 @@ Asistente virtual que junta los datos del cliente en Chatwoot y asigna el chat a
 
 - Datos: necesidad, nombre, edad, ocupación, CURP y NSS (se pide una vez, no es obligatorio).
 - Asigna de inmediato si piden un asesor, reportan un pago o están molestos.
-- `/panel`: asesores, días de trabajo y estado de los chats. Requiere `INSPECTOR_ADMIN_TOKEN`.
+- `/panel`: asesores, días de trabajo y auditoría de todos los chats. Requiere `INSPECTOR_ADMIN_TOKEN`.
 - `/inspector`: revisión técnica de conversaciones. Requiere `INSPECTOR_TOKEN`.
 
 Datos persistentes en `/app/data`. Pruebas: `npm test`.

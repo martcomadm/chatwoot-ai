@@ -1,9 +1,8 @@
 const KEY = "mia_panel_key";
 const DAYS = [[1, "L", "lunes"], [2, "M", "martes"], [3, "M", "miércoles"], [4, "J", "jueves"], [5, "V", "viernes"], [6, "S", "sábado"], [0, "D", "domingo"]];
-const STATUS = { con_mia: "Con Mía", sin_asesor: "Sin asesor", asignado: "Asignados", atendido: "Atendidos aparte" };
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let key = "", data = null, chats = [], filter = "", view = "advisors", saving = Promise.resolve();
+let key = "", data = null, chats = [], filter = "all", selected = null, view = location.hash === "#auditoria" ? "audit" : "advisors", saving = Promise.resolve();
 try { key = sessionStorage.getItem(KEY) || ""; } catch {}
 
 async function api(path, options = {}) {
@@ -94,30 +93,110 @@ $("advisors").addEventListener("click", event => {
   }).catch(() => {});
 });
 
-function situation(c) {
-  if (c.status === "asignado") return `<span class="tag ok">${esc(c.asesor)}</span><small>${esc(c.motivo)}</small>`;
-  if (c.status === "sin_asesor") return `<span class="tag bad">Sin asesor</span><small>${esc(c.error)}</small>`;
-  if (c.status === "atendido") return '<span class="tag">Atendido aparte</span>';
-  return `<span class="tag">Con Mía</span><small>${c.faltan.length ? "Falta: " + esc(c.faltan.join(", ")) : "Datos completos"}</small>`;
+/* ---------- Auditoría ---------- */
+const FILTERS = [
+  ["all", "Todos", () => true], ["flag", "Con avisos", c => c.avisos.length], ["todo", "Por revisar", c => !c.revision],
+  ["con_mia", "Con Mía", c => c.status === "con_mia"], ["sin_asesor", "Sin asesor", c => ["sin_asesor", "sin_asignar"].includes(c.status)],
+  ["asignado", "Con asesor", c => c.status === "asignado"], ["cerrado", "Cerrados", c => c.status === "cerrado"], ["error", "Marcados con error", c => c.revision?.result === "error"],
+];
+const when = ms => ms ? new Date(ms).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+const plain = text => String(text).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function tag(c) {
+  const [text, tone] = { con_mia: ["Con Mía", ""], sin_asesor: ["Sin asesor", "bad"], sin_asignar: ["Sin asignar", "bad"], asignado: [c.asesor, "ok"], cerrado: [c.asesor ? `Cerrado · ${c.asesor}` : "Cerrado", ""] }[c.status];
+  return `<span class="tag ${tone}">${esc(text)}</span>`;
 }
-function renderChats() {
-  const count = status => chats.filter(c => c.status === status).length;
-  $("statusFilter").innerHTML = [["", "Todos", chats.length], ...Object.entries(STATUS).map(([id, label]) => [id, label, count(id)])]
-    .filter(([id, , n]) => !id || n || id === filter)
-    .map(([id, label, n]) => `<button type="button" data-status="${id}" aria-pressed="${id === filter}">${label} <b>${n}</b></button>`).join("");
-  const rows = chats.filter(c => !filter || c.status === filter);
-  const time = value => value ? new Date(value).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
-  $("chatRows").innerHTML = rows.map(c => `<tr><td><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.nombre || "Sin nombre")}</a><small>#${c.id}</small></td><td>${esc(c.necesidad || "Sin dato")}</td><td>${situation(c)}</td><td class="time">${esc(time(c.hora))}</td></tr>`).join("") || '<tr><td colspan="4" class="empty">No hay chats en este periodo.</td></tr>';
+const reviewTag = r => !r ? "" : `<span class="tag ${r.result === "bien" ? "ok" : "bad"}">${r.result === "bien" ? "Revisado: bien" : "Revisado: con error"}</span>${r.nuevos ? '<span class="tag">Mensajes nuevos</span>' : ""}`;
+function renderAudit() {
+  $("auditFilter").innerHTML = FILTERS.map(([id, label, test]) => [id, label, chats.filter(test).length]).filter(([id, , n]) => n || ["all", "flag", "todo", filter].includes(id))
+    .map(([id, label, n]) => `<button type="button" data-filter="${id}" aria-pressed="${id === filter}">${label} <b>${n}</b></button>`).join("");
+  const test = FILTERS.find(f => f[0] === filter)[2], q = plain($("search").value.trim());
+  const rows = chats.filter(c => test(c) && (!q || plain([c.id, c.nombre, c.asesor, c.necesidad].join(" ")).includes(q)));
+  $("auditList").innerHTML = rows.map(c => `<button type="button" class="chat" data-chat="${c.id}" ${c.id === selected ? 'aria-current="true"' : ""}>
+    <span class="top"><b>${esc(c.nombre || "Sin nombre")}</b><small>${esc(when(c.actividad))}</small></span>
+    <span class="last">${esc(c.ultimo || "Sin mensajes")}</span>
+    <span class="tags">${tag(c)}${reviewTag(c.revision)}</span>
+    ${c.avisos.map(text => `<span class="flag">${esc(text)}</span>`).join("")}</button>`).join("") || `<p class="empty">${chats.length ? "Ningún chat coincide." : "No han entrado chats en este periodo."}</p>`;
 }
-async function loadChats() { chats = (await api(`/chats?days=${$("days").value}`)).items; renderChats(); }
-$("statusFilter").addEventListener("click", event => { const b = event.target.closest("[data-status]"); if (b) { filter = b.dataset.status; renderChats(); } });
-$("days").addEventListener("change", () => loadChats().catch(e => toast(e.message, true)));
+let auditSeq = 0;
+async function loadAudit() {
+  const seq = ++auditSeq;
+  const result = await api(`/audit?days=${$("days").value}`);
+  if (seq !== auditSeq) return;
+  chats = result.items;
+  $("auditNotice").innerHTML = result.truncated ? '<p class="notice">Son muchos chats: se muestran los 1,000 más recientes.</p>' : "";
+  $("updated").textContent = `Actualizado ${new Date().toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}`;
+  renderAudit();
+  const row = chats.find(c => c.id === selected);
+  if (row && current && row.actividad > current.actividad) await openChat(selected, true);
+}
+let current = null;
+function messageHtml(m) {
+  if (m.who === "sistema") return `<p class="sys">${esc(m.texto)} · ${esc(when(m.hora))}</p>`;
+  const files = m.archivos.map(f => f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">Abrir ${esc(f.tipo.toLowerCase())}</a>` : `<span>${esc(f.tipo)}</span>`).join("");
+  return `<div class="msg ${m.who}"><small>${esc(m.nombre)} · ${esc(when(m.hora))}</small>${m.texto ? `<p>${esc(m.texto)}</p>` : ""}${files}</div>`;
+}
+function renderCase(c) {
+  const data = c.datos ? Object.entries(c.datos).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd class="${v || k === "NSS" ? "" : "none"}">${esc(v ?? (k === "NSS" ? "No lo dio" : "Falta"))}</dd></div>`).join("") : "";
+  $("caseInfo").innerHTML = `<h2>${esc(c.nombre || "Sin nombre")}</h2><p class="tags">${tag(c)} <a href="${esc(c.url)}" target="_blank" rel="noopener">Abrir en Chatwoot</a></p>
+    ${c.avisos.map(text => `<p class="flag">${esc(text)}</p>`).join("")}${c.motivo ? `<p>Se asignó porque: ${esc(c.motivo)}</p>` : ""}
+    ${data ? `<dl>${data}</dl>` : '<p class="hint">Mía no participó en este chat.</p>'}`;
+  const box = $("messages"), bottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  box.innerHTML = (c.incompleto ? '<p class="sys">Se muestran los 200 mensajes más recientes.</p>' : "") + c.mensajes.map(messageHtml).join("");
+  if (bottom) box.scrollTop = box.scrollHeight;
+}
+async function openChat(id, refresh = false) {
+  if (!refresh) {
+    selected = id; current = null; renderAudit();
+    $("auditLayout").classList.add("open");
+    $("auditDetail").innerHTML = '<p class="empty">Abriendo chat…</p>';
+  }
+  let c;
+  try { c = await api(`/audit/${id}`); }
+  catch (error) { if (selected === id && !refresh) $("auditDetail").innerHTML = `<button type="button" class="back" data-back>Volver a la lista</button><p class="empty">${esc(error.message)}</p>`; return; }
+  if (selected !== id) return;
+  current = c;
+  if (!refresh) {
+    $("auditDetail").innerHTML = `<button type="button" class="back" data-back>Volver a la lista</button><div id="caseInfo"></div><div id="messages" class="messages" tabindex="0" aria-label="Conversación"></div>
+      <form id="review"><label for="note">Nota de la revisión</label><textarea id="note" rows="2" maxlength="2000" placeholder="Qué estuvo bien o qué hay que corregir"></textarea>
+      <div class="actions"><button type="button" data-result="bien" class="primary">Está bien</button><button type="button" data-result="error" class="danger">Tiene un error</button><button type="button" data-result="" class="plain" id="undo">Quitar revisión</button><small id="reviewed"></small></div></form>`;
+    $("note").value = c.revision?.note || "";
+  }
+  renderCase(c); renderReview();
+  if (!refresh) $("messages").scrollTop = $("messages").scrollHeight;
+}
+function renderReview() {
+  const r = current.revision;
+  $("undo").hidden = !r;
+  $("reviewed").textContent = r ? `${r.result === "bien" ? "Marcado bien" : "Marcado con error"} el ${when(Date.parse(r.at))}${r.nuevos ? ". Hay mensajes nuevos." : ""}` : "";
+}
+$("auditDetail").addEventListener("submit", event => event.preventDefault());
+$("auditDetail").addEventListener("click", async event => {
+  if (event.target.closest("[data-back]")) { $("auditLayout").classList.remove("open"); return; }
+  const button = event.target.closest("[data-result]");
+  if (!button || !current) return;
+  const target = current, result = button.dataset.result || null;
+  button.disabled = true;
+  try {
+    const saved = await api(`/audit/${target.id}/review`, { method: "PUT", body: JSON.stringify({ result, note: $("note").value, activityAt: target.actividad }) });
+    target.revision = saved.revision && { ...saved.revision, nuevos: false };
+    const row = chats.find(c => c.id === target.id);
+    if (row) row.revision = target.revision;
+    if (current === target) { if (!result) $("note").value = ""; renderReview(); }
+    renderAudit(); toast("Guardado");
+  } catch (error) { toast(`No se guardó: ${error.message}`, true); }
+  button.disabled = false;
+});
+$("auditList").addEventListener("click", event => { const b = event.target.closest("[data-chat]"); if (b) openChat(Number(b.dataset.chat)); });
+$("auditFilter").addEventListener("click", event => { const b = event.target.closest("[data-filter]"); if (b) { filter = b.dataset.filter; renderAudit(); } });
+$("search").addEventListener("input", renderAudit);
+$("days").addEventListener("change", () => loadAudit().catch(e => toast(e.message, true)));
 
 async function show(next) {
   view = next;
   document.querySelectorAll("[data-view]").forEach(b => b.dataset.view === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  $("advisors").hidden = view !== "advisors"; $("chats").hidden = view !== "chats";
-  await (view === "chats" ? loadChats() : loadAdvisors());
+  $("advisors").hidden = view !== "advisors"; $("audit").hidden = view !== "audit"; document.body.classList.toggle("wide", view === "audit");
+  history.replaceState(null, "", view === "audit" ? "#auditoria" : location.pathname);
+  await (view === "audit" ? loadAudit() : loadAdvisors());
 }
 document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => show(b.dataset.view).catch(e => toast(e.message, true))));
 async function enter() {
@@ -127,5 +206,5 @@ async function enter() {
 }
 $("login").addEventListener("submit", event => { event.preventDefault(); key = $("key").value.trim(); $("loginError").textContent = ""; enter().catch(e => { $("loginError").textContent = e.message; }); });
 $("logout").addEventListener("click", () => logout());
-setInterval(() => { if (!$("app").hidden && !document.hidden && view === "chats") loadChats().catch(() => {}); }, 30000);
+setInterval(() => { if (!$("app").hidden && !document.hidden && view === "audit") loadAudit().catch(() => {}); }, 30000);
 if (key) enter().catch(() => {});
