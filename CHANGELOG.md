@@ -1,3 +1,7 @@
+## Core V3.5.2 — Auditoría solo de los chats de Mía
+- Muestra los chats que asignó Mía desde la V3.4 y, aparte, los que todavía trae ella. Los anteriores y los de otras cuentas no aparecen ni se pueden abrir.
+- Filtro por fecha de asignación.
+
 ## Core V3.5.1 — Auditoría por fechas
 - Filtro Desde/Hasta y elección entre fecha del último mensaje o de entrada.
 

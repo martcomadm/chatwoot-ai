@@ -14,7 +14,7 @@ export function toMs(value) {
 }
 const minutes = ms => { const m = Math.floor(ms / 60000); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`; };
 
-export function auditRow(conversation, { memory = null, events = [], review = null, config, now = Date.now() }) {
+export function auditRow(conversation, { memory = null, events = [], review = null, assignment = null, config, now = Date.now() }) {
   const assignee = conversation.meta?.assignee || conversation.assignee || null;
   const mia = Number(assignee?.id) === config.chatwoot.agentId;
   const closed = ["resolved", "closed"].includes(conversation.status);
@@ -45,6 +45,7 @@ export function auditRow(conversation, { memory = null, events = [], review = nu
     faltan: status === "con_mia" && memory ? missingData(memory) : [],
     motivo: handoff.status === "completed" ? handoff.reason : null,
     ultimo: last ? String(last.content || (last.attachments?.length ? "Archivo" : "")).slice(0, 140) : "",
+    asignado: toMs(assignment?.at), asignado_a: assignment?.agent_name || null,
     creado: toMs(conversation.created_at), actividad: activity, avisos: flags,
     revision: review ? { ...review, nuevos: activity > review.activity_at } : null,
     url: `${config.chatwoot.baseUrl}/app/accounts/${config.chatwoot.accountId}/conversations/${conversation.id}`,
@@ -66,21 +67,32 @@ export function messageView(message, config) {
 }
 
 export class AuditService {
-  constructor({ config, chatwoot, memories, inspectorEvents, reviews }) {
-    Object.assign(this, { config, chatwoot, memories, inspectorEvents, reviews });
+  constructor({ config, chatwoot, memories, inspectorEvents, reviews, advisors }) {
+    Object.assign(this, { config, chatwoot, memories, inspectorEvents, reviews, advisors });
     this.cache = new Map();
   }
+
+  // Chats de Mía desde la versión 3.4: los que asignó y los que todavía trae ella. Devuelve la fecha o 0.
+  // `intentos` solo existe en memorias que ya procesó esta versión; las anteriores quedan fuera.
+  ownedSince(id) {
+    const assignment = this.advisors.assignment(id);
+    if (assignment) return toMs(assignment.at);
+    const memory = this.memories.data?.[String(id)];
+    return memory?.intentos ? toMs(memory.actualizado_en) : 0;
+  }
+
+  visible(row) { return Boolean(row.asignado) || (["con_mia", "sin_asesor"].includes(row.status) && this.ownedSince(row.id) > 0); }
 
   row(conversation) {
     const id = String(conversation.id);
     return auditRow(conversation, {
       memory: this.memories.data?.[id] ? this.memories.get(id) : null,
       events: this.inspectorEvents?.data?.[id] || [],
-      review: this.reviews.get(id), config: this.config,
+      review: this.reviews.get(id), assignment: this.advisors.assignment(id), config: this.config,
     });
   }
 
-  // Todos los chats de la bandeja con movimiento desde esa fecha, los atienda quien los atienda.
+  // Chats de la bandeja con movimiento desde esa fecha; list() deja solo los de Mía.
   conversations(from) {
     const cached = this.cache.get(from);
     if (cached && Date.now() - cached.at < cached.ttl) return cached.promise;
@@ -104,15 +116,24 @@ export class AuditService {
     return { items: [...found.values()], truncated: true };
   }
 
-  // `field`: "actividad" (último movimiento) o "creado" (cuándo entró el chat).
+  // `field`: "asignado", "actividad" (último mensaje) o "creado" (cuándo entró el chat).
   async list(from, until = Infinity, field = "actividad") {
+    const start = from;
+    // No hace falta buscar más atrás que el primer chat de Mía.
+    const ids = new Set([...Object.keys(this.memories.data || {}), ...this.advisors.assignmentsSince("").map(item => item.conversation_id)].map(String));
+    const first = Math.min(...[...ids].map(id => this.ownedSince(id)).filter(Boolean));
+    if (!Number.isFinite(first)) return { items: [], truncated: false };
+    from = Math.max(from, first - 10 * 60 * 1000);
+    // Los que aún no se asignan se ubican por su último mensaje.
+    const date = item => item[field] || item.actividad;
     const { items, truncated } = await this.conversations(from);
-    return { truncated, items: items.map(item => this.row(item)).filter(item => item[field] >= from && item[field] < until).sort((a, b) => b[field] - a[field]) };
+    return { truncated, items: items.map(item => this.row(item)).filter(item => this.visible(item) && date(item) >= start && date(item) < until).sort((a, b) => date(b) - date(a)) };
   }
 
   async detail(id) {
     const conversation = await this.chatwoot.getConversation(id);
     if (Number(conversation?.inbox_id) !== this.config.chatwoot.inboxId) throw Object.assign(new Error("Ese chat no es de esta bandeja"), { status: 404 });
+    if (!this.visible(this.row({ ...conversation, id }))) throw Object.assign(new Error("Ese chat no lo asignó Mía"), { status: 404 });
     const messages = new Map();
     let before = null, more = true;
     for (let page = 0; page < 10 && more; page += 1) {

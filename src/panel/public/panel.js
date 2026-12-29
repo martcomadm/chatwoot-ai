@@ -95,9 +95,8 @@ $("advisors").addEventListener("click", event => {
 
 /* ---------- Auditoría ---------- */
 const FILTERS = [
-  ["all", "Todos", () => true], ["flag", "Con avisos", c => c.avisos.length], ["todo", "Por revisar", c => !c.revision],
-  ["con_mia", "Con Mía", c => c.status === "con_mia"], ["sin_asesor", "Sin asesor", c => ["sin_asesor", "sin_asignar"].includes(c.status)],
-  ["asignado", "Con asesor", c => c.status === "asignado"], ["cerrado", "Cerrados", c => c.status === "cerrado"], ["error", "Marcados con error", c => c.revision?.result === "error"],
+  ["all", "Asignados por Mía", c => c.asignado], ["flag", "Con avisos", c => c.avisos.length], ["todo", "Por revisar", c => c.asignado && !c.revision],
+  ["open", "Aún con Mía", c => !c.asignado], ["cerrado", "Cerrados", c => c.status === "cerrado"], ["error", "Marcados con error", c => c.revision?.result === "error"],
 ];
 const when = ms => ms ? new Date(ms).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
 const plain = text => String(text).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -112,10 +111,10 @@ function renderAudit() {
   const test = FILTERS.find(f => f[0] === filter)[2], q = plain($("search").value.trim());
   const rows = chats.filter(c => test(c) && (!q || plain([c.id, c.nombre, c.asesor, c.necesidad].join(" ")).includes(q)));
   $("auditList").innerHTML = rows.map(c => `<button type="button" class="chat" data-chat="${c.id}" ${c.id === selected ? 'aria-current="true"' : ""}>
-    <span class="top"><b>${esc(c.nombre || "Sin nombre")}</b><small>${esc(when($("by").value === "entrada" ? c.creado : c.actividad))}</small></span>
+    <span class="top"><b>${esc(c.nombre || "Sin nombre")}</b><small>${esc(when({ entrada: c.creado, asignado: c.asignado }[$("by").value] || c.actividad))}</small></span>
     <span class="last">${esc(c.ultimo || "Sin mensajes")}</span>
     <span class="tags">${tag(c)}${reviewTag(c.revision)}</span>
-    ${c.avisos.map(text => `<span class="flag">${esc(text)}</span>`).join("")}</button>`).join("") || `<p class="empty">${chats.length ? "Ningún chat coincide." : "No han entrado chats en este periodo."}</p>`;
+    ${c.avisos.map(text => `<span class="flag">${esc(text)}</span>`).join("")}</button>`).join("") || `<p class="empty">${chats.length ? "Ningún chat coincide." : "Mía no ha asignado chats en este periodo."}</p>`;
 }
 let auditSeq = 0;
 const isoDay = back => new Date(Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date()) + "T00:00:00Z") - back * 864e5).toISOString().slice(0, 10);
@@ -151,7 +150,7 @@ function messageHtml(m) {
 function renderCase(c) {
   const data = c.datos ? Object.entries(c.datos).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd class="${v || k === "NSS" ? "" : "none"}">${esc(v ?? (k === "NSS" ? "No lo dio" : "Falta"))}</dd></div>`).join("") : "";
   $("caseInfo").innerHTML = `<h2>${esc(c.nombre || "Sin nombre")}</h2><p class="tags">${tag(c)} <a href="${esc(c.url)}" target="_blank" rel="noopener">Abrir en Chatwoot</a></p>
-    ${c.avisos.map(text => `<p class="flag">${esc(text)}</p>`).join("")}${c.motivo ? `<p>Se asignó porque: ${esc(c.motivo)}</p>` : ""}
+    ${c.avisos.map(text => `<p class="flag">${esc(text)}</p>`).join("")}${c.asignado ? `<p>Mía lo asignó a ${esc(c.asignado_a)} el ${esc(when(c.asignado))}</p>` : ""}${c.motivo ? `<p>Se asignó porque: ${esc(c.motivo)}</p>` : ""}
     ${data ? `<dl>${data}</dl>` : '<p class="hint">Mía no participó en este chat.</p>'}`;
   const box = $("messages"), bottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   box.innerHTML = (c.incompleto ? '<p class="sys">Se muestran los 200 mensajes más recientes.</p>' : "") + c.mensajes.map(messageHtml).join("");

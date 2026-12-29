@@ -80,6 +80,8 @@ export class AdvisorStore {
 
   uncoveredDays() { return [1, 2, 3, 4, 5, 6, 0].filter(day => !this.queueFor(day).length); }
 
+  assignment(id) { return this.state.assignments[String(id)] || null; }
+
   assignmentsSince(iso) {
     return Object.entries(this.state.assignments).filter(([, item]) => item.at >= iso).map(([id, item]) => ({ conversation_id: Number(id), ...item }));
   }

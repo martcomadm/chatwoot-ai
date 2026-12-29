@@ -31,7 +31,7 @@ try {
     legacyFile: config.storage.handoffConfigFile,
     defaults: { weekday: config.handoff.weekdayAgents, saturday: config.handoff.saturdayAgents, sunday: config.handoff.sundayAgents },
   });
-  const audit = new AuditService({ config, chatwoot, memories, inspectorEvents, reviews: new ReviewStore(config.storage.reviewsFile) });
+  const audit = new AuditService({ config, chatwoot, memories, inspectorEvents, reviews: new ReviewStore(config.storage.reviewsFile), advisors });
   const handoffRouter = new HandoffRouter({ config, store: advisors, chatwoot });
   const ai = new AiServices(openai, { ...config.openai, ...config.ai });
   const processor = new ConversationProcessor({ config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter });

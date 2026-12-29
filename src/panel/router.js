@@ -92,7 +92,7 @@ export function createPanelRouter({ config, audit, advisors, chatwoot, authorize
   };
   router.get("/api/audit", handle(async req => {
     const { from, until } = auditRange(req.query, timezone);
-    return audit.list(from, until, req.query.por === "entrada" ? "creado" : "actividad");
+    return audit.list(from, until, { entrada: "creado", actividad: "actividad" }[req.query.por] || "asignado");
   }));
   router.get("/api/audit/:id(\\d+)", handle(req => audit.detail(Number(req.params.id))));
   router.put("/api/audit/:id(\\d+)/review", express.json(), (req, res) => {
