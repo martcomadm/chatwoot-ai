@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { buildPerformance } from "./performance.js";
+import { teamAdvice } from "./team-advice.js";
 import { buildStats, compact } from "./service-stats.js";
 
 const PARALLEL = 4, WAIT_MS = 6000, RETRY_MS = 60 * 1000, KEEP_MS = 120 * 24 * 60 * 60 * 1000;
@@ -84,7 +85,9 @@ export class StatsService {
 
   async get(from, until, onlyHours) {
     const { chats, estado } = await this.chatsIn(from, until);
-    return { ...estado, ...buildStats(chats, { settings: this.settings, onlyHours, timezone: this.config.ai.timezone }) };
+    const options = { settings: this.settings, onlyHours, timezone: this.config.ai.timezone };
+    const result = buildStats(chats, options);
+    return { ...estado, ...result, recomendaciones: teamAdvice(result, buildPerformance(chats, options), this.settings) };
   }
 
   async performance(from, until, onlyHours) {

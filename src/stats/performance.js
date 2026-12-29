@@ -134,5 +134,5 @@ export function buildPerformance(chats, { settings, onlyHours = true, timezone, 
   if (team.esperando) general.push(`Hay ${n(team.esperando, "cliente esperando", "clientes esperando")} respuesta de un asesor. Es lo primero por atender.`);
   if (team.sin_seguimiento >= 5) general.push(`${team.sin_seguimiento} clientes dejaron de contestar y nadie les volvió a escribir. Un segundo mensaje el mismo día puede recuperar parte de ellos.`);
   if (team.asignados >= 10 && !team.ventas) general.push("Ningún chat tiene la etiqueta venta. Si los asesores la ponen al cerrar, aquí se podrá ver quién vende más.");
-  return { equipo: team, general, asesores };
+  return { equipo: team, general, asesores, lento: slow };
 }

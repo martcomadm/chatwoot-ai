@@ -1,3 +1,6 @@
+## Core V3.8.1 — Recomendaciones del equipo en Estadísticas
+- Tiempos, horas fuertes, seguimiento, datos completos y demanda, con el dato que respalda cada recomendación.
+
 ## Core V3.8.0 — Usuarios del panel
 - Acceso con usuario y contraseña: administrador, supervisor y auditor. Los permisos se revisan en el servidor.
 - Contraseña temporal al crear el acceso, sesión de 12 horas y límite de intentos.
