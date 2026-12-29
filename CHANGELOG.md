@@ -1,3 +1,6 @@
+## Core V3.5.1 — Auditoría por fechas
+- Filtro Desde/Hasta y elección entre fecha del último mensaje o de entrada.
+
 ## Core V3.5.0 — Auditoría de chats
 - `/panel#auditoria`: todos los chats de la bandeja, leídos de Chatwoot, con conversación completa, datos y avisos.
 - Avisos: cliente sin respuesta por más de 15 minutos, asesor que no ha escrito, chat sin asesor y errores de Mía.

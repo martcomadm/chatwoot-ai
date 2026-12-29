@@ -9,12 +9,24 @@ function dayKey(value, timezone) {
   return Number.isNaN(date.getTime()) ? null : new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
-// Inicio (medianoche local) del día de hace `days - 1` días.
-export function periodStart(days, timezone, now = Date.now()) {
-  const wanted = dayKey(now - (days - 1) * 24 * 60 * 60 * 1000, timezone);
-  let time = Date.parse(`${wanted}T00:00:00Z`) - 14 * 60 * 60 * 1000;
-  while (dayKey(time, timezone) < wanted) time += 15 * 60 * 1000;
+// Medianoche local de una fecha AAAA-MM-DD.
+export function dayStart(date, timezone) {
+  let time = Date.parse(`${date}T00:00:00Z`) - 14 * 60 * 60 * 1000;
+  while (dayKey(time, timezone) < date) time += 15 * 60 * 1000;
   return time;
+}
+
+// Periodo a consultar. Las dos fechas se incluyen completas.
+export function auditRange({ desde, hasta } = {}, timezone, now = Date.now()) {
+  const today = dayKey(now, timezone);
+  const from = desde || today, to = hasta || (from > today ? from : today);
+  for (const date of [from, to]) {
+    const time = Date.parse(`${date}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== date) throw Object.assign(new Error("Revisa las fechas"), { status: 400 });
+  }
+  if (from > to) throw Object.assign(new Error("La fecha inicial es posterior a la final"), { status: 400 });
+  const next = new Date(Date.parse(`${to}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return { from: dayStart(from, timezone), until: dayStart(next, timezone) };
 }
 
 export function createPanelRouter({ config, audit, advisors, chatwoot, authorized }) {
@@ -79,9 +91,8 @@ export function createPanelRouter({ config, audit, advisors, chatwoot, authorize
     }
   };
   router.get("/api/audit", handle(async req => {
-    const days = Math.min(31, Math.max(1, Math.floor(Number(req.query.days)) || 1));
-    const from = periodStart(days, timezone);
-    return { from, ...(await audit.list(from)) };
+    const { from, until } = auditRange(req.query, timezone);
+    return audit.list(from, until, req.query.por === "entrada" ? "creado" : "actividad");
   }));
   router.get("/api/audit/:id(\\d+)", handle(req => audit.detail(Number(req.params.id))));
   router.put("/api/audit/:id(\\d+)/review", express.json(), (req, res) => {

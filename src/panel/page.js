@@ -40,7 +40,10 @@ export function panelPage() {
     <section id="audit" hidden>
       <div id="auditNotice"></div>
       <div class="filters">
-        <select id="days" aria-label="Periodo"><option value="1">Hoy</option><option value="2">Desde ayer</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option></select>
+        <select id="period" aria-label="Periodo"><option value="today">Hoy</option><option value="yesterday">Ayer</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="custom">Elegir fechas</option></select>
+        <label class="date">Desde <input id="from" type="date"></label>
+        <label class="date">Hasta <input id="to" type="date"></label>
+        <select id="by" aria-label="Qué fecha se usa"><option value="actividad">Por último mensaje</option><option value="entrada">Por fecha de entrada</option></select>
         <input id="search" type="search" placeholder="Buscar cliente, asesor o número" aria-label="Buscar chat">
         <small id="updated"></small>
       </div>

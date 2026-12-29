@@ -6,7 +6,7 @@ import path from "node:path";
 import { AuditService, auditRow, messageView, toMs } from "../src/audit/audit-service.js";
 import { ReviewStore } from "../src/audit/review-store.js";
 import { MemoryStore } from "../src/memory/memory-store.js";
-import { periodStart } from "../src/panel/router.js";
+import { auditRange } from "../src/panel/router.js";
 
 const config = { chatwoot: { agentId: 12, inboxId: 6, accountId: 1, baseUrl: "https://chat" } };
 const now = Date.now(), ago = min => Math.floor((now - min * 60000) / 1000);
@@ -61,5 +61,17 @@ test("guarda la revisión, avisa si hubo mensajes después y se puede quitar", (
 });
 test("fechas de Chatwoot y medianoche de México", () => {
   assert.equal(toMs(1700000000), 1700000000000); assert.equal(toMs("2026-01-01T00:00:00Z"), Date.UTC(2026, 0, 1)); assert.equal(toMs(null), 0);
-  assert.equal(new Date(periodStart(1, "America/Mexico_City", Date.UTC(2026, 11, 30, 3))).toISOString(), "2026-12-29T06:00:00.000Z");
+});
+test("fechas: días completos en hora de México, hoy por omisión, y rechaza las inválidas", () => {
+  const tz = "America/Mexico_City", iso = q => Object.values(auditRange(q, tz, Date.UTC(2026, 11, 30, 3))).map(t => new Date(t).toISOString().slice(0, 13));
+  assert.deepEqual(iso(), ["2026-12-29T06", "2026-12-30T06"]);
+  assert.deepEqual(iso({ desde: "2026-11-30", hasta: "2026-12-01" }), ["2026-11-30T06", "2026-12-02T06"]);
+  for (const q of [{ desde: "2026-02-31" }, { desde: "x" }, { desde: ["2026-01-01", "a"] }, { desde: "2026-12-05", hasta: "2026-12-01" }]) assert.throws(() => auditRange(q, tz), error => error.status === 400);
+});
+test("filtra por último mensaje o por fecha de entrada", async () => {
+  const dir = files(), items = [conv({ id: 1, created_at: ago(500), last_activity_at: ago(20) }), conv({ id: 2, created_at: ago(300), last_activity_at: ago(290) })];
+  const service = new AuditService({ config, chatwoot: { async listConversations(page) { return { data: { payload: page === 1 ? items : [] } }; } }, memories: new MemoryStore(path.join(dir, "m.json")), inspectorEvents: null, reviews: new ReviewStore(path.join(dir, "r.json")) });
+  const ids = async (...args) => (await service.list(...args)).items.map(i => i.id);
+  assert.deepEqual(await ids(now - 400 * 60000, now - 200 * 60000), [2]);
+  assert.deepEqual(await ids(now - 600 * 60000, now - 400 * 60000, "creado"), [1]);
 });

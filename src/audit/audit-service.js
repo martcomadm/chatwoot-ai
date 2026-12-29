@@ -2,7 +2,7 @@ import { hasNeed, missingData, needText } from "../core/capture.js";
 import { isIncoming } from "../utils/conversation.js";
 
 export const LATE_MS = 15 * 60 * 1000;
-const MAX_PAGES = 40, CACHE_MS = 15 * 1000, ERROR_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_PAGES = 80, CACHE_MS = 15 * 1000, ERROR_AGE_MS = 24 * 60 * 60 * 1000;
 const ERRORS = new Set(["openai_error", "chatwoot_write_error", "processor_error"]);
 
 // Chatwoot manda fechas en segundos (número) o en texto ISO, según el campo.
@@ -83,10 +83,11 @@ export class AuditService {
   // Todos los chats de la bandeja con movimiento desde esa fecha, los atienda quien los atienda.
   conversations(from) {
     const cached = this.cache.get(from);
-    if (cached && Date.now() - cached.at < CACHE_MS) return cached.promise;
+    if (cached && Date.now() - cached.at < cached.ttl) return cached.promise;
     const promise = this.fetchAll(from);
-    for (const [key, item] of this.cache) if (Date.now() - item.at >= CACHE_MS) this.cache.delete(key);
-    this.cache.set(from, { at: Date.now(), promise });
+    for (const [key, item] of this.cache) if (Date.now() - item.at >= item.ttl) this.cache.delete(key);
+    // Los periodos largos piden muchas páginas a Chatwoot: se guardan más tiempo.
+    this.cache.set(from, { at: Date.now(), ttl: Date.now() - from > 3 * 24 * 60 * 60 * 1000 ? 4 * CACHE_MS : CACHE_MS, promise });
     promise.catch(() => this.cache.delete(from));
     return promise;
   }
@@ -103,9 +104,10 @@ export class AuditService {
     return { items: [...found.values()], truncated: true };
   }
 
-  async list(from) {
+  // `field`: "actividad" (último movimiento) o "creado" (cuándo entró el chat).
+  async list(from, until = Infinity, field = "actividad") {
     const { items, truncated } = await this.conversations(from);
-    return { truncated, items: items.map(item => this.row(item)).sort((a, b) => b.actividad - a.actividad) };
+    return { truncated, items: items.map(item => this.row(item)).filter(item => item[field] >= from && item[field] < until).sort((a, b) => b[field] - a[field]) };
   }
 
   async detail(id) {

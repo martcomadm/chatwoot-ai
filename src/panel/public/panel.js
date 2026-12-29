@@ -112,18 +112,31 @@ function renderAudit() {
   const test = FILTERS.find(f => f[0] === filter)[2], q = plain($("search").value.trim());
   const rows = chats.filter(c => test(c) && (!q || plain([c.id, c.nombre, c.asesor, c.necesidad].join(" ")).includes(q)));
   $("auditList").innerHTML = rows.map(c => `<button type="button" class="chat" data-chat="${c.id}" ${c.id === selected ? 'aria-current="true"' : ""}>
-    <span class="top"><b>${esc(c.nombre || "Sin nombre")}</b><small>${esc(when(c.actividad))}</small></span>
+    <span class="top"><b>${esc(c.nombre || "Sin nombre")}</b><small>${esc(when($("by").value === "entrada" ? c.creado : c.actividad))}</small></span>
     <span class="last">${esc(c.ultimo || "Sin mensajes")}</span>
     <span class="tags">${tag(c)}${reviewTag(c.revision)}</span>
     ${c.avisos.map(text => `<span class="flag">${esc(text)}</span>`).join("")}</button>`).join("") || `<p class="empty">${chats.length ? "Ningún chat coincide." : "No han entrado chats en este periodo."}</p>`;
 }
 let auditSeq = 0;
+const isoDay = back => new Date(Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date()) + "T00:00:00Z") - back * 864e5).toISOString().slice(0, 10);
+function syncDates() {
+  const period = $("period").value;
+  if (period !== "custom") {
+    $("to").value = isoDay(period === "yesterday" ? 1 : 0);
+    $("from").value = isoDay({ today: 0, yesterday: 1 }[period] ?? Number(period) - 1);
+  }
+}
 async function loadAudit() {
   const seq = ++auditSeq;
-  const result = await api(`/audit?days=${$("days").value}`);
+  syncDates();
+  const query = new URLSearchParams({ desde: $("from").value, hasta: $("to").value, por: $("by").value });
+  $("updated").textContent = "Buscando…";
+  let result;
+  try { result = await api(`/audit?${query}`); }
+  catch (error) { if (seq === auditSeq) $("updated").textContent = "No se actualizó"; throw error; }
   if (seq !== auditSeq) return;
   chats = result.items;
-  $("auditNotice").innerHTML = result.truncated ? '<p class="notice">Son muchos chats: se muestran los 1,000 más recientes.</p>' : "";
+  $("auditNotice").innerHTML = result.truncated ? '<p class="notice">El periodo tiene demasiados chats o es muy antiguo. Solo se buscó en los más recientes, así que pueden faltar algunos.</p>' : "";
   $("updated").textContent = `Actualizado ${new Date().toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}`;
   renderAudit();
   const row = chats.find(c => c.id === selected);
@@ -189,7 +202,15 @@ $("auditDetail").addEventListener("click", async event => {
 $("auditList").addEventListener("click", event => { const b = event.target.closest("[data-chat]"); if (b) openChat(Number(b.dataset.chat)); });
 $("auditFilter").addEventListener("click", event => { const b = event.target.closest("[data-filter]"); if (b) { filter = b.dataset.filter; renderAudit(); } });
 $("search").addEventListener("input", renderAudit);
-$("days").addEventListener("change", () => loadAudit().catch(e => toast(e.message, true)));
+const reload = () => loadAudit().catch(e => toast(e.message, true));
+$("period").addEventListener("change", () => { if ($("period").value === "custom") $("from").focus(); else reload(); });
+$("by").addEventListener("change", reload);
+for (const id of ["from", "to"]) $(id).addEventListener("change", () => {
+  $("period").value = "custom";
+  if (!$("from").value || !$("to").value) return;
+  if ($("from").value > $("to").value) $(id === "from" ? "to" : "from").value = $(id).value;
+  reload();
+});
 
 async function show(next) {
   view = next;
@@ -206,5 +227,5 @@ async function enter() {
 }
 $("login").addEventListener("submit", event => { event.preventDefault(); key = $("key").value.trim(); $("loginError").textContent = ""; enter().catch(e => { $("loginError").textContent = e.message; }); });
 $("logout").addEventListener("click", () => logout());
-setInterval(() => { if (!$("app").hidden && !document.hidden && view === "audit") loadAudit().catch(() => {}); }, 30000);
+setInterval(() => { if (!$("app").hidden && !document.hidden && view === "audit" && $("from").value && $("to").value >= isoDay(0)) loadAudit().catch(() => {}); }, 30000);
 if (key) enter().catch(() => {});
