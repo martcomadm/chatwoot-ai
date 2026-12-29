@@ -5,51 +5,55 @@ import { loadConfig } from "./config.js";
 import { ChatwootApi } from "./chatwoot/api.js";
 import { LabelService } from "./chatwoot/labels.js";
 import { MemoryStore } from "./memory/memory-store.js";
-import { AgentRotationStore } from "./memory/agent-rotation-store.js";
+import { migrateOpenAiConfig, withModelFallback } from "./ai/model-migration.js";
+import { CORE_VERSION } from "./version.js";
 import { AiServices } from "./ai/services.js";
 import { ConversationProcessor } from "./core/conversation-processor.js";
 import { MessageBuffer } from "./core/message-buffer.js";
 import { createRouter } from "./routes.js";
 import { InspectorEventStore } from "./inspector/event-store.js";
-import { HandoffRotationStore, HandoffRouter, OperationsConfigStore } from "./handoff/index.js";
+import { AdvisorStore, HandoffRouter } from "./handoff/index.js";
 
 try {
   const config = loadConfig();
-  const openai = new OpenAI({ apiKey: config.openai.apiKey });
+  // Si EasyPanel tiene un modelo que OpenAI ya retiró, se usa su reemplazo.
+  const migration = migrateOpenAiConfig(config.openai);
+  config.openai = migration.config;
+  if (migration.changes.length) console.log(`Modelos de OpenAI actualizados: ${migration.changes.join(", ")}`);
+  const openai = withModelFallback(new OpenAI({ apiKey: config.openai.apiKey, timeout: 60000 }), new Map([...migration.previousOf, ["gpt-transcribe", "gpt-4o-mini-transcribe"]]));
   const chatwoot = new ChatwootApi(config.chatwoot);
   const labels = new LabelService(chatwoot);
   const memories = new MemoryStore(config.storage.memoryFile);
-  const agentRotation = new AgentRotationStore(config.storage.rotationFile, config.ai.introAgents);
   const inspectorEvents = new InspectorEventStore(config.storage.inspectorEventsFile, config.inspector.maxEventsPerConversation);
-  const handoffRotation = new HandoffRotationStore(config.storage.handoffRotationFile);
-  const operationsConfig = new OperationsConfigStore(config.storage.handoffConfigFile, {
-    weekday: config.handoff.weekdayAgents,
-    saturday: config.handoff.saturdayAgents,
-    sunday: config.handoff.sundayAgents,
+  const advisors = new AdvisorStore(config.storage.advisorsFile, {
+    legacyFile: config.storage.handoffConfigFile,
+    defaults: { weekday: config.handoff.weekdayAgents, saturday: config.handoff.saturdayAgents, sunday: config.handoff.sundayAgents },
   });
-  const handoffRouter = new HandoffRouter({ config, store: handoffRotation, chatwoot, operationsConfig });
+  const handoffRouter = new HandoffRouter({ config, store: advisors, chatwoot });
   const ai = new AiServices(openai, { ...config.openai, ...config.ai });
-  const processor = new ConversationProcessor({ config, chatwoot, labels, memories, agentRotation, ai, inspectorEvents, handoffRouter });
+  const processor = new ConversationProcessor({ config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter });
   const buffer = new MessageBuffer(config.ai.bufferMs, (id, snapshot) => processor.process(id, snapshot));
+
+  let sweeping = false;
+  setInterval(async () => {
+    if (sweeping) return;
+    sweeping = true;
+    try { await processor.sweep(); } catch (error) { console.error("Repaso periódico:", error.message); } finally { sweeping = false; }
+  }, 60 * 1000);
 
   const app = express();
   app.use(express.json({ limit: "4mb" }));
-  app.use(createRouter({ config, memories, buffer, inspectorEvents, handoffRotation, operationsConfig }));
+  app.use(createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot }));
 
   app.listen(config.port, "0.0.0.0", () => {
-    console.log(`MARTCOM AI V3.3.3 escuchando en puerto ${config.port}`);
-    console.log(`Arquitectura modular activa`);
-    console.log(`Buffer de mensajes: ${config.ai.bufferMs} ms`);
-    console.log(`Memoria persistente: ${config.storage.memoryFile}`);
-    console.log(`Inspector: /inspector · versión 1.6`);
-    console.log(`Advisor Affinity: activo`);
-    console.log(`Conversational Judgment Engine: activo`);
-    console.log(`Auto handoff: ${config.handoff.enabled ? "activo" : "desactivado"}`);
-    console.log(`Operations Control Center: ${config.inspector.adminToken ? "activo" : "solo lectura (sin INSPECTOR_ADMIN_TOKEN)"}`);
-    console.log(`Domingo: ${config.handoff.sundayAgents.map(a => `${a.name}(${a.id})`).join(" -> ") || "sin agentes"}`);
-    console.log(`Sábado: ${config.handoff.saturdayAgents.map(a => `${a.name}(${a.id})`).join(" -> ") || "sin agentes"}`);
+    console.log(`MARTCOM AI V${CORE_VERSION} escuchando en puerto ${config.port}`);
+    console.log(`Asignación automática: ${config.handoff.enabled ? "activa" : "desactivada"}`);
+    console.log(`Panel de asesores: /panel ${config.inspector.adminToken ? "" : "(falta INSPECTOR_ADMIN_TOKEN)"}`);
+    const names = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+    const uncovered = advisors.uncoveredDays();
+    if (uncovered.length) console.warn(`ATENCIÓN: nadie recibe chats en ${uncovered.map(day => names[day]).join(", ")}. Revisa /panel.`);
   });
 } catch (error) {
-  console.error("No se pudo iniciar MARTCOM AI V3.3.3:", error);
+  console.error("No se pudo iniciar MARTCOM AI:", error);
   process.exit(1);
 }

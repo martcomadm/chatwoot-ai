@@ -1,18 +1,12 @@
 import { INTENTS } from "./catalog.js";
-const asked = (memory, key) => (memory.preguntas_realizadas || []).includes(key);
-const resolved = (memory, key) => (memory.resolved_questions || []).includes(key);
-function quoteWeeksFlow(memory) {
-  if ((memory.tiene_imss === null || memory.tiene_imss === undefined) && !resolved(memory, "tiene_imss")) {
-    return { action: "preguntar_imss", question_key: "tiene_imss", rephrase: asked(memory, "tiene_imss"), interruptible: true };
-  }
-  if ((memory.edad === null || memory.edad === undefined || memory.edad === "") && !resolved(memory, "edad")) {
-    return { action: "preguntar_edad", question_key: "edad", rephrase: asked(memory, "edad"), interruptible: true };
-  }
-  if (!memory.nombre && !resolved(memory, "nombre")) {
-    return { action: "preguntar_nombre", question_key: "nombre", rephrase: asked(memory, "nombre"), interruptible: true };
-  }
-  return null;
-}
+import { timesAsked } from "../core/capture.js";
+const asked = (memory, key) => timesAsked(memory, key) > 0;
+// Resuelta, o ya se preguntó dos veces sin éxito: se sigue adelante.
+const resolved = (memory, key) => (memory.resolved_questions || []).includes(key) || timesAsked(memory, key) >= 2;
+// Trámites que no son una afiliación: una sola pregunta de contexto y pasa a un asesor.
+const askOnce = (memory, action, key) => asked(memory, key)
+  ? { action: "transferir", question_key: null, specialized: true }
+  : { action, question_key: key, rephrase: false, specialized: true };
 
 function retirementByDeathFlow(memory) {
   const data = memory.caso_fallecimiento || {};
@@ -24,12 +18,11 @@ function retirementByDeathFlow(memory) {
 }
 export function planIntentFlow(memory) {
   switch (memory.intent?.id) {
-    case INTENTS.COTIZACION_SEMANAS: return quoteWeeksFlow(memory);
     case INTENTS.RETIRO_AFORE_FALLECIMIENTO: return retirementByDeathFlow(memory);
-    case INTENTS.RETIRO_AFORE: return { action: "orientar_retiro_afore", question_key: "detalle_retiro_afore", rephrase: asked(memory, "detalle_retiro_afore"), specialized: true };
+    case INTENTS.RETIRO_AFORE: return askOnce(memory, "orientar_retiro_afore", "detalle_retiro_afore");
     case INTENTS.VIUDEZ:
-    case INTENTS.ORFANDAD: return { action: "orientar_pension_fallecimiento", question_key: "detalle_pension_fallecimiento", rephrase: asked(memory, "detalle_pension_fallecimiento"), specialized: true };
-    case INTENTS.QUEJA: return { action: "atender_queja", question_key: "detalle_queja", rephrase: asked(memory, "detalle_queja"), specialized: true };
+    case INTENTS.ORFANDAD: return askOnce(memory, "orientar_pension_fallecimiento", "detalle_pension_fallecimiento");
+    case INTENTS.QUEJA: return { action: "transferir", question_key: null, specialized: true };
     case INTENTS.PROVEEDOR: return { action: "transferir_proveedor", question_key: null, specialized: true };
     default: return null;
   }

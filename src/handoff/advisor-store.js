@@ -1,0 +1,131 @@
+import fs from "node:fs";
+import path from "node:path";
+
+// Días como en JavaScript: 0 = domingo … 6 = sábado.
+export const DAY_NAMES = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const LEGACY_DAYS = { weekday: [1, 2, 3, 4, 5], saturday: [6], sunday: [0] };
+const MAX_ASSIGNMENTS = 20000;
+
+function cleanDays(days) {
+  return [...new Set((Array.isArray(days) ? days : []).map(Number).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))].sort();
+}
+
+// Convierte los turnos anteriores (entre semana / sábado / domingo) en una sola lista de asesores con días.
+export function advisorsFromGroups(groups = {}) {
+  const byId = new Map();
+  for (const [group, days] of Object.entries(LEGACY_DAYS)) {
+    for (const agent of groups?.[group] || []) {
+      const id = Number(agent?.id);
+      if (!Number.isInteger(id) || id <= 0) continue;
+      const item = byId.get(id) || { id, name: String(agent.name || `Agente ${id}`).trim(), active: false, days: [] };
+      if (agent.enabled !== false) { item.active = true; item.days = cleanDays([...item.days, ...days]); }
+      byId.set(id, item);
+    }
+  }
+  return [...byId.values()];
+}
+
+// Asesores, días en que reciben chats y a quién le tocó cada conversación.
+// El turno siempre es de quien lleva más tiempo sin recibir un chat entre los que trabajan ese día.
+export class AdvisorStore {
+  constructor(filePath, { legacyFile = null, defaults = {} } = {}) {
+    this.filePath = filePath;
+    this.state = { version: 1, advisors: [], assignments: {} };
+    this.queue = Promise.resolve();
+    this.load(legacyFile, defaults);
+  }
+
+  load(legacyFile, defaults) {
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    if (fs.existsSync(this.filePath)) {
+      try {
+        const saved = JSON.parse(fs.readFileSync(this.filePath, "utf8"));
+        this.state = { version: 1, advisors: saved.advisors || [], assignments: saved.assignments || {} };
+        return;
+      } catch (error) {
+        // No se pisa un archivo dañado: se guarda aparte para poder revisarlo.
+        fs.renameSync(this.filePath, `${this.filePath}.danado-${Date.now()}`);
+        console.error("Asesores: el archivo estaba dañado y se guardó aparte:", error.message);
+      }
+    }
+    let legacy = {};
+    try { if (legacyFile && fs.existsSync(legacyFile)) legacy = JSON.parse(fs.readFileSync(legacyFile, "utf8"))?.groups || {}; }
+    catch (error) { console.error("Asesores: no se pudo leer la rotación anterior:", error.message); }
+    const groups = {};
+    for (const group of Object.keys(LEGACY_DAYS)) groups[group] = legacy[group]?.length ? legacy[group] : defaults[group] || [];
+    this.state.advisors = advisorsFromGroups(groups);
+    this.write();
+  }
+
+  write() {
+    const tmp = `${this.filePath}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), "utf8");
+    fs.renameSync(tmp, this.filePath);
+  }
+
+  exclusive(fn) {
+    const task = this.queue.then(fn);
+    this.queue = task.catch(() => {});
+    return task;
+  }
+
+  list() { return structuredClone(this.state.advisors); }
+
+  // Asesores que reciben chats ese día, en el orden en que les toca.
+  queueFor(day) {
+    return this.list()
+      .filter(advisor => advisor.active && advisor.days.includes(day))
+      .sort((a, b) => String(a.last_assigned_at || "").localeCompare(String(b.last_assigned_at || "")));
+  }
+
+  uncoveredDays() { return [1, 2, 3, 4, 5, 6, 0].filter(day => !this.queueFor(day).length); }
+
+  assignmentsSince(iso) {
+    return Object.entries(this.state.assignments).filter(([, item]) => item.at >= iso).map(([id, item]) => ({ conversation_id: Number(id), ...item }));
+  }
+
+  save({ id, name, active, days }) {
+    return this.exclusive(() => {
+      const agentId = Number(id);
+      if (!Number.isInteger(agentId) || agentId <= 0) throw new Error("Asesor inválido");
+      const nextDays = cleanDays(days);
+      if (active && !nextDays.length) throw new Error("Elige al menos un día para que reciba chats");
+      const current = this.state.advisors.find(advisor => advisor.id === agentId);
+      const next = { ...(current || {}), id: agentId, name: String(name || current?.name || `Agente ${agentId}`).trim().slice(0, 80), active: Boolean(active), days: nextDays };
+      if (current) Object.assign(current, next); else this.state.advisors.push(next);
+      this.write();
+      return structuredClone(next);
+    });
+  }
+
+  // Asigna al siguiente asesor. Si Chatwoot rechaza a uno, prueba con el que sigue.
+  assign({ conversationId, day, assignFn }) {
+    return this.exclusive(async () => {
+      const key = String(conversationId);
+      const queue = this.queueFor(day);
+      if (!queue.length) return { status: "skipped", reason: "no_agents_configured" };
+      const previousId = this.state.assignments[key]?.agent_id;
+      queue.sort((a, b) => Number(b.id === previousId) - Number(a.id === previousId));
+
+      const errors = [];
+      for (const advisor of queue) {
+        try { await assignFn(advisor); }
+        catch (error) { errors.push(`${advisor.name}: ${error.message}`); continue; }
+        const at = new Date().toISOString();
+        const stored = this.state.advisors.find(item => item.id === advisor.id);
+        stored.last_assigned_at = at;
+        delete this.state.assignments[key];
+        this.state.assignments[key] = { agent_id: advisor.id, agent_name: advisor.name, at };
+        const ids = Object.keys(this.state.assignments);
+        if (ids.length > MAX_ASSIGNMENTS) {
+          ids.sort((a, b) => this.state.assignments[a].at.localeCompare(this.state.assignments[b].at));
+          for (const old of ids.slice(0, ids.length - MAX_ASSIGNMENTS)) delete this.state.assignments[old];
+        }
+        // El chat ya quedó asignado en Chatwoot: un fallo de disco no debe repetir la asignación.
+        try { this.write(); } catch (error) { console.error("Asesores: no se pudo guardar la asignación:", error.message); }
+        return { status: "completed", agent: { id: advisor.id, name: advisor.name }, assigned_at: at, skipped: errors };
+      }
+      return { status: "failed", error: errors.join(" | ") };
+    });
+  }
+}

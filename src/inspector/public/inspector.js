@@ -1,8 +1,7 @@
 /* MARTCOM Inspector 1.7 — UI reorganizada */
 var active=null,current=null,alertsOnly=false,listSeq=0;
 var TOKEN_KEY='martcom_ai_inspector_token';
-var GROUPS=['weekday','saturday','sunday'];
-var GROUP_LABEL={weekday:'Lunes a viernes',saturday:'Sábado',sunday:'Domingo'};
+var GROUP_LABEL={today:'Hoy',weekday:'Lunes a viernes',saturday:'Sábado',sunday:'Domingo'};
 function groupLabel(g){return GROUP_LABEL[g]||g}
 
 function el(id){return document.getElementById(id)}
@@ -38,7 +37,7 @@ function rotationStrip(rotations){
   if(!rotations||!rotations.length)return '<div class="empty compact">Sin rotaciones configuradas.</div>';
   return rotations.map(function(r){
     var chips=(r.agents||[]).map(function(a,idx){return '<span class="chip'+(idx===r.nextIndex?' next':'')+'">'+esc(a.name)+' <small>#'+esc(a.id)+'</small></span>'}).join('');
-    return '<div class="rotation-line"><b>'+esc(groupLabel(r.group))+'</b><div class="chips">'+(chips||'<span class="nil">Sin asesores</span>')+'</div><small>Último: '+esc(r.lastAgentName||'—')+' · Siguiente: '+esc(r.nextAgent?r.nextAgent.name:'—')+' · '+esc(r.completedAssignments)+' asignaciones</small></div>';
+    return '<div class="rotation-line"><b>'+esc(groupLabel(r.group))+'</b><div class="chips">'+(chips||'<span class="nil">Sin asesores</span>')+'</div><small>Último: '+esc(r.lastAgentName||'—')+' · Siguiente: '+esc(r.nextAgent?r.nextAgent.name:'—')+'</small></div>';
   }).join('');
 }
 function advisorShares(h){
@@ -101,12 +100,10 @@ function orchestratorHtml(m,d){
   '</div>';
 }
 function handoffHtml(m,d){
-  var h=m.handoff||{},a=m.advisor_affinity||{};
-  var match=!h.agent_id||!a.agent_id||Number(h.agent_id)===Number(a.agent_id);
-  var pos=(a.rotation_position&&a.total_agents)?(a.rotation_position+' de '+a.total_agents):(h.rotation_position&&h.total_agents?(h.rotation_position+' de '+h.total_agents):h.rotation_position);
+  var h=m.handoff||{};
   return '<div class="cols">'+
-    panel('Transferencia automática',row('Estado',h.status||'No iniciada')+row('Asesor reservado',a.agent_name&&(a.agent_name+(a.agent_id?' (#'+a.agent_id+')':'')))+row('Presentado por la IA',m.asesor_presentacion)+row('Asesor asignado',h.agent_name&&(h.agent_name+(h.agent_id?' (#'+h.agent_id+')':'')))+rowHtml('Coincidencia',match?'Coincide':'<span class="mismatch">No coincide con el reservado</span>')+row('Turno',groupLabel(a.group||h.group||''))+row('Posición en rotación',pos)+row('Reservado',fmtDate(a.reserved_at))+row('Motivo',h.reason)+row('Asignado',fmtDate(h.assigned_at))+row('Último intento',fmtDate(h.last_attempt_at))+row('Último error',h.last_error))+
-    panel('Rotación actual',rotationStrip(d.rotations))+
+    panel('Asignación',row('Estado',h.status||'No iniciada')+row('Asesor',h.agent_name&&(h.agent_name+(h.agent_id?' (#'+h.agent_id+')':'')))+row('Motivo',h.reason)+row('Asignado',fmtDate(h.assigned_at))+row('Último intento',fmtDate(h.last_attempt_at))+row('Último error',h.last_error))+
+    panel('Rotación de hoy',rotationStrip(d.rotations))+
   '</div>';
 }
 function renderConversation(){
@@ -115,7 +112,7 @@ function renderConversation(){
   el('conversationTitle').innerHTML='<small>#'+esc(d.conversationId)+'</small>';
   var head='<div class="case-head"><h2>'+esc(m.nombre||'Sin nombre')+'</h2><small>'+esc(f.fase||'Sin fase')+(m.actualizado_en?' · actualizado '+esc(fmtDate(m.actualizado_en)):'')+'</small></div>';
   var tabs='<div class="tabs" role="tablist">'+tabButton('summary','Resumen')+tabButton('orchestrator','Orquestador')+tabButton('handoff','Transferencia')+tabButton('intentTab','Intención')+tabButton('planner','Por qué respondió así')+tabButton('timeline','Eventos',timeline.length)+tabButton('alerts','Alertas',alerts.length,alerts.length?'warn':'')+tabButton('memory','Memoria')+tabButton('diagnostics','Sistema')+'</div>';
-  var stats=[['Intención',i.label||i.id],['Confianza',pct(i.confidence)],['Siguiente paso',f.siguiente_paso],['Asesor reservado',(m.advisor_affinity&&m.advisor_affinity.agent_name)||m.asesor_presentacion],['Transferencia',h.status||'No iniciada'],['Temperatura',s.temperatura]];
+  var stats=[['Intención',i.label||i.id],['Confianza',pct(i.confidence)],['Siguiente paso',f.siguiente_paso],['Asesor',h.agent_name],['Transferencia',h.status||'No iniciada'],['Temperatura',s.temperatura]];
   var summary='<div id="tab-summary" class="tabpane">'+progressHtml(d.progress)+
     '<div class="stats">'+stats.map(function(a){return '<div class="stat"><small>'+esc(a[0])+'</small><b>'+val(a[1])+'</b></div>'}).join('')+'</div>'+
     panel('Datos capturados',slotHtml(d.slots))+
@@ -162,233 +159,6 @@ function setRange(kind){
   el('fromDate').value=from;el('toDate').value=to;
   document.querySelectorAll('[data-range]').forEach(function(b){b.classList.toggle('active',b.dataset.range===kind)});
   if(token())refreshAll();
-}
-
-/* ---------- Control operativo ---------- */
-var ADMIN_KEY='martcom_ai_inspector_admin_token';
-var CONTROL_STATE={data:null,activeTab:'weekday',search:'',dirty:{}};
-function adminToken(){var v=el('adminToken').value.trim();if(v)sessionStorage.setItem(ADMIN_KEY,v);return v}
-async function adminApi(path,options){
-  options=options||{};options.headers=Object.assign({'content-type':'application/json','x-inspector-admin-token':adminToken()},options.headers||{});
-  var r=await fetch(path,options);var d=await r.json().catch(function(){return {}});
-  if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d;
-}
-function otherGroupActions(sourceGroup){
-  return GROUPS.filter(function(g){return g!==sourceGroup}).map(function(g){
-    return '<button type="button" data-menu-move="'+g+'">Mover a '+esc(groupLabel(g))+'</button>'+
-           '<button type="button" data-menu-copy="'+g+'">Copiar a '+esc(groupLabel(g))+'</button>';
-  }).join('');
-}
-function currentGroupAgents(){return CONTROL_STATE.data?.groups?.[CONTROL_STATE.activeTab]||[]}
-function filteredAgentsForActiveTab(){
-  var agents=currentGroupAgents();
-  var q=(CONTROL_STATE.search||'').trim().toLowerCase();
-  if(!q)return agents;
-  return agents.filter(function(a){return String(a.name||'').toLowerCase().includes(q)||String(a.id||'').includes(q)});
-}
-// rotationOverview() devuelve un array [{group:'weekday',nextAgent,lastAgentName,...}].
-function rotationFor(rotations,group){
-  if(Array.isArray(rotations))return rotations.find(function(r){return r&&r.group===group})||{};
-  return (rotations&&rotations[group])||{};
-}
-function agentRowHtml(a,position,group){
-  var on=a.enabled!==false;
-  return '<div class="dynamic-agent-row'+(on?'':' is-off')+'" draggable="true" data-agent-id="'+esc(a.id)+'">'+
-    '<div class="drag-handle" title="Arrastra para reordenar" aria-hidden="true">⠿</div>'+
-    '<div class="position">'+position+'</div>'+
-    '<div class="agent-main"><b>'+esc(a.name)+'</b><small>#'+esc(a.id)+'</small></div>'+
-    '<label class="status-toggle"><input type="checkbox" data-toggle-active '+(on?'checked':'')+'><span>'+(on?'Activo':'Inactivo')+'</span></label>'+
-    '<button type="button" class="kebab" data-agent-menu aria-label="Acciones para '+esc(a.name)+'">⋮</button>'+
-    '<div class="agent-menu hidden">'+otherGroupActions(group)+
-      '<button type="button" data-toggle-via-menu="'+(on?'disable':'enable')+'">'+(on?'Desactivar':'Activar')+'</button>'+
-      '<button type="button" class="menu-danger" data-remove-from-group>Quitar del turno</button>'+
-    '</div></div>';
-}
-// Shell (estadísticas + buscador + lista). El buscador no se vuelve a pintar al teclear.
-function renderActiveRotation(){
-  if(!CONTROL_STATE.data)return;
-  el('rotationContent').innerHTML=
-    '<div id="rotationStats" class="rotation-summary"></div>'+
-    '<div class="rotation-toolbar">'+
-      '<input id="rotationSearch" type="search" placeholder="Buscar por nombre o ID" aria-label="Buscar asesor en el turno" value="'+esc(CONTROL_STATE.search||'')+'">'+
-      '<span id="dirtyNote" class="dirty-note"></span>'+
-      '<button type="button" id="openAddAdvisor" class="btn small">Agregar asesor</button>'+
-      '<button type="button" id="saveActiveRotation" class="btn small primary">Guardar cambios</button>'+
-    '</div>'+
-    '<div id="sortableAgents" class="dynamic-agent-list"></div>';
-  renderRotationBody();
-}
-function renderRotationBody(){
-  var group=CONTROL_STATE.activeTab,all=currentGroupAgents(),agents=filteredAgentsForActiveTab();
-  var activeCount=all.filter(function(a){return a.enabled!==false}).length;
-  var rot=rotationFor(CONTROL_STATE.data.rotations,group);
-  var nextName=(rot.nextAgent&&rot.nextAgent.name)||'No informado';
-  var lastName=rot.lastAgentName||'No informado';
-  el('rotationStats').innerHTML=
-    '<div><span>Total</span><b>'+all.length+'</b></div><div><span>Activos</span><b>'+activeCount+'</b></div><div><span>Inactivos</span><b>'+(all.length-activeCount)+'</b></div>'+
-    '<div><span>Siguiente</span><b title="'+esc(nextName)+'">'+esc(nextName)+'</b></div><div><span>Último</span><b title="'+esc(lastName)+'">'+esc(lastName)+'</b></div>';
-  el('sortableAgents').innerHTML=agents.length?agents.map(function(a){return agentRowHtml(a,all.indexOf(a)+1,group)}).join(''):'<div class="empty compact">'+(all.length?'Ningún asesor coincide con la búsqueda.':'Este turno no tiene asesores. Usa “Agregar asesor”.')+'</div>';
-  var dirty=!!CONTROL_STATE.dirty[group];
-  el('dirtyNote').textContent=dirty?'Cambios sin guardar':'';
-  el('saveActiveRotation').disabled=!dirty;
-}
-function renderExceptionsView(){
-  var exceptions=CONTROL_STATE.data?.exceptions||{};
-  var dates=Object.keys(exceptions).sort();
-  el('opsView').innerHTML=
-    '<div class="secondary-view">'+
-      '<div class="section-head"><h3>Excepciones por fecha</h3><small>Usa una rotación especial en un día concreto, por ejemplo un feriado.</small></div>'+
-      '<div class="exception-create">'+
-        '<input id="exceptionDate" type="date" aria-label="Fecha">'+
-        '<select id="exceptionBase" aria-label="Copiar desde">'+GROUPS.map(function(g){return '<option value="'+g+'">Copiar de '+esc(groupLabel(g))+'</option>'}).join('')+'</select>'+
-        '<button type="button" id="createException" class="btn primary">Crear o reemplazar</button>'+
-      '</div>'+
-      '<div class="exception-cards">'+
-        (dates.length?dates.map(function(date){
-          var enabled=(exceptions[date]||[]).filter(function(a){return a.enabled!==false});
-          return '<div class="exception-card"><div><b>'+esc(date)+'</b><small>'+enabled.length+(enabled.length===1?' asesor activo':' asesores activos')+'</small></div>'+
-            '<div class="chips">'+enabled.map(function(a){return '<span class="chip">'+esc(a.name)+'</span>'}).join('')+'</div>'+
-            '<button type="button" data-delete-exception="'+esc(date)+'" class="btn small danger">Eliminar</button></div>';
-        }).join(''):'<div class="empty compact">No hay excepciones configuradas.</div>')+
-      '</div></div>';
-}
-function renderAuditView(){
-  var audit=CONTROL_STATE.data?.audit||[];
-  el('opsView').innerHTML=
-    '<div class="secondary-view"><div class="section-head"><h3>Historial de cambios</h3><small>Últimos 100 cambios hechos desde el Control operativo.</small></div>'+
-      '<div class="audit-list">'+
-        (audit.length?audit.slice(0,100).map(function(a){
-          var details=a.details||{};
-          var info=details.group||details.targetGroup||details.date||details.sourceGroup||'';
-          return '<div class="audit-item"><time>'+esc(fmtDate(a.timestamp)||'')+'</time><b>'+esc(a.type)+'</b><span>'+esc(GROUP_LABEL[info]||String(info))+'</span></div>';
-        }).join(''):'<div class="empty compact">Sin cambios registrados.</div>')+
-      '</div></div>';
-}
-function renderControlShell(){
-  var d=CONTROL_STATE.data||{},groups=d.groups||{},exceptions=d.exceptions||{};
-  el('controlBody').innerHTML=
-    '<div class="ops-tabs" role="tablist">'+
-      GROUPS.map(function(g){
-        var count=(groups[g]||[]).filter(function(a){return a.enabled!==false}).length;
-        return '<button type="button" class="ops-tab'+(CONTROL_STATE.activeTab===g?' active':'')+'" data-ops-tab="'+g+'">'+esc(groupLabel(g))+(CONTROL_STATE.dirty[g]?' •':'')+'<span>'+count+'</span></button>';
-      }).join('')+
-      '<button type="button" class="ops-tab'+(CONTROL_STATE.activeTab==='exceptions'?' active':'')+'" data-ops-tab="exceptions">Excepciones<span>'+Object.keys(exceptions).length+'</span></button>'+
-      '<button type="button" class="ops-tab'+(CONTROL_STATE.activeTab==='audit'?' active':'')+'" data-ops-tab="audit">Historial</button>'+
-    '</div>'+
-    '<div id="opsView"></div>';
-  if(GROUPS.includes(CONTROL_STATE.activeTab)){el('opsView').innerHTML='<div id="rotationContent"></div>';renderActiveRotation()}
-  else if(CONTROL_STATE.activeTab==='exceptions')renderExceptionsView();
-  else renderAuditView();
-}
-function renderControl(d){CONTROL_STATE.data=d;renderControlShell()}
-function markDirty(){
-  if(GROUPS.includes(CONTROL_STATE.activeTab)){
-    var first=!CONTROL_STATE.dirty[CONTROL_STATE.activeTab];
-    CONTROL_STATE.dirty[CONTROL_STATE.activeTab]=true;
-    if(first){var t=document.querySelector('[data-ops-tab="'+CONTROL_STATE.activeTab+'"]');if(t&&t.firstChild)t.firstChild.textContent=groupLabel(CONTROL_STATE.activeTab)+' •'}
-  }
-}
-function dirtyGroups(exceptGroup){
-  return Object.keys(CONTROL_STATE.dirty).filter(function(g){return CONTROL_STATE.dirty[g]&&g!==exceptGroup});
-}
-// Las acciones que recargan el panel descartan reordenamientos/activaciones sin guardar: pedir confirmación.
-function confirmDiscard(exceptGroup){
-  var pending=dirtyGroups(exceptGroup);
-  if(!pending.length)return true;
-  return confirm('Hay cambios sin guardar en '+pending.map(groupLabel).join(', ')+'.\n\nSi continúas se perderán. ¿Continuar?');
-}
-async function saveCurrentRotation(){
-  var group=CONTROL_STATE.activeTab;
-  if(!GROUPS.includes(group))return;
-  if(!confirmDiscard(group))return;
-  await adminApi('/inspector/api/control/rotations/'+group,{method:'PUT',body:JSON.stringify({agents:currentGroupAgents()})});
-  CONTROL_STATE.dirty[group]=false;
-  await loadControl();await refreshAll();
-}
-async function dynamicMove(agentId,targetGroup){
-  var sourceGroup=CONTROL_STATE.activeTab;
-  if(!confirmDiscard())return;
-  if(!confirm('¿Mover este asesor de '+groupLabel(sourceGroup)+' a '+groupLabel(targetGroup)+'?'))return;
-  await adminApi('/inspector/api/control/agents/move',{method:'POST',body:JSON.stringify({sourceGroup:sourceGroup,targetGroup:targetGroup,agentId:Number(agentId)})});
-  await loadControl();await refreshAll();
-}
-async function removeFromCurrentGroup(agentId){
-  var group=CONTROL_STATE.activeTab;
-  var agent=currentGroupAgents().find(function(a){return Number(a.id)===Number(agentId)});
-  if(!agent)return;
-  if(!confirmDiscard())return;
-  if(!confirm('¿Quitar a '+agent.name+' de '+groupLabel(group)+'?\n\nSeguirá en el catálogo para volver a agregarlo después.'))return;
-  await adminApi('/inspector/api/control/agents/remove',{method:'POST',body:JSON.stringify({group:group,agentId:Number(agentId)})});
-  await loadControl();await refreshAll();
-}
-async function deleteMasterAdvisor(agentId){
-  var agent=(CONTROL_STATE.data?.agents||[]).find(function(a){return Number(a.id)===Number(agentId)});
-  var name=agent?.name||('ID '+agentId);
-  if(!confirmDiscard())return;
-  if(!confirm('¿Eliminar a '+name+' del catálogo?\n\nSolo es posible si ya no pertenece a ningún turno ni excepción.'))return;
-  await adminApi('/inspector/api/control/agents/'+Number(agentId),{method:'DELETE'});
-  await loadControl();await refreshAll();
-  renderAdvisorModalList(CONTROL_STATE.data?.agents||[]);
-}
-async function dynamicCopy(agentId,targetGroup){
-  if(!confirmDiscard())return;
-  await adminApi('/inspector/api/control/agents/copy',{method:'POST',body:JSON.stringify({targetGroup:targetGroup,agentId:Number(agentId)})});
-  await loadControl();await refreshAll();
-}
-function openAddAdvisorModal(){
-  el('controlModal').classList.add('modal-underlay');
-  el('advisorModal').classList.remove('hidden');
-  el('advisorSearch').value='';
-  renderAdvisorModalList(CONTROL_STATE.data?.agents||[]);
-  requestAnimationFrame(function(){el('advisorSearch').focus()});
-}
-function closeAdvisorModal(){
-  el('advisorModal').classList.add('hidden');
-  el('controlModal').classList.remove('modal-underlay');
-}
-async function createAdvisorFromModal(){
-  var id=Number(el('advisorNewId')?.value);
-  var name=(el('advisorNewName')?.value||'').trim();
-  if(!Number.isFinite(id)||id<=0) return alert('Escribe un ID de Chatwoot válido');
-  if(name.length<2) return alert('Escribe el nombre del asesor');
-  if(!confirmDiscard())return;
-  await adminApi('/inspector/api/control/agents',{method:'POST',body:JSON.stringify({id:id,name:name})});
-  await loadControl();
-  renderAdvisorModalList(CONTROL_STATE.data?.agents||[]);
-  el('advisorNewId').value='';el('advisorNewName').value='';
-}
-function renderAdvisorModalList(agents){
-  var q=(el('advisorSearch').value||'').trim().toLowerCase();
-  var inGroup={};currentGroupAgents().forEach(function(a){inGroup[Number(a.id)]=true});
-  var filtered=(agents||[]).filter(function(a){return !q||String(a.name||'').toLowerCase().includes(q)||String(a.id).includes(q)});
-  var label=groupLabel(CONTROL_STATE.activeTab);
-  el('advisorModalList').innerHTML=filtered.map(function(a){
-    var already=inGroup[Number(a.id)];
-    return '<div class="advisor-pick-row"><div><b>'+esc(a.name)+'</b><small>#'+esc(a.id)+(already?' · ya está en '+esc(label):'')+'</small></div>'+
-      '<div class="advisor-pick-actions">'+
-        '<button type="button" class="btn small primary" data-add-existing="'+esc(a.id)+'"'+(already?' disabled':'')+'>Agregar a '+esc(label)+'</button>'+
-        '<button type="button" class="btn small danger" data-delete-master="'+esc(a.id)+'">Eliminar</button>'+
-      '</div></div>';
-  }).join('')||'<div class="empty compact">Ningún asesor coincide con la búsqueda.</div>';
-}
-async function loadControl(){
-  try{
-    var saved=sessionStorage.getItem(ADMIN_KEY)||'';if(saved&&!el('adminToken').value)el('adminToken').value=saved;
-    if(!adminToken())throw new Error('Escribe el token de administrador');
-    if(!el('token').value.trim())throw new Error('Escribe primero el token del Inspector en la barra superior');
-    await adminApi('/inspector/api/control/admin-check');
-    var d=await api('/inspector/api/control/rotations');
-    CONTROL_STATE.dirty={};
-    renderControl(d);
-  }catch(e){el('controlBody').innerHTML='<div class="secondary-view"><div class="alert error">'+esc(e.message)+'</div></div>'}
-}
-function openControl(){
-  el('controlModal').classList.remove('hidden');
-  var saved=sessionStorage.getItem(ADMIN_KEY)||'';
-  if(saved)el('adminToken').value=saved;
-  // Si hay cambios sin guardar, se conservan en lugar de recargar desde el servidor.
-  if(CONTROL_STATE.data&&dirtyGroups().length){renderControlShell();return}
-  if(saved)loadControl();else el('adminToken').focus();
 }
 
 /* ---------- Análisis ---------- */
@@ -510,144 +280,6 @@ function bindUi(){
   el('content').addEventListener('click',function(event){
     var tab=event.target.closest('[data-tab]');
     if(tab)switchTab(tab.dataset.tab);
-  });
-
-  // -------- Control operativo --------
-  el('controlBtn').addEventListener('click',openControl);
-  el('closeControl').addEventListener('click',function(event){event.preventDefault();el('controlModal').classList.add('hidden')});
-  el('controlModal').addEventListener('click',function(event){if(event.target===el('controlModal'))el('controlModal').classList.add('hidden')});
-  el('adminToken').addEventListener('keydown',function(event){
-    if(event.key==='Enter'){event.preventDefault();if(confirmDiscard())loadControl()}
-  });
-  el('loadControl').addEventListener('click',function(){if(confirmDiscard())loadControl()});
-
-  // Cierra los menús ⋮ al hacer clic fuera de ellos.
-  document.addEventListener('click',function(event){
-    if(event.target.closest('[data-agent-menu]')||event.target.closest('.agent-menu'))return;
-    document.querySelectorAll('.agent-menu').forEach(function(m){m.classList.add('hidden')});
-  });
-
-  el('controlBody').addEventListener('click',async function(event){
-    var tab=event.target.closest('[data-ops-tab]');
-    if(tab){CONTROL_STATE.activeTab=tab.dataset.opsTab;CONTROL_STATE.search='';renderControlShell();return}
-    if(event.target.id==='openAddAdvisor'){openAddAdvisorModal();return}
-    if(event.target.id==='saveActiveRotation'){try{await saveCurrentRotation()}catch(e){alert(e.message)}return}
-
-    var menuButton=event.target.closest('[data-agent-menu]');
-    if(menuButton){
-      var menu=menuButton.parentNode.querySelector('.agent-menu');
-      document.querySelectorAll('.agent-menu').forEach(function(m){if(m!==menu)m.classList.add('hidden')});
-      menu.classList.toggle('hidden');
-      return;
-    }
-    var moveTo=event.target.closest('[data-menu-move]');
-    if(moveTo){try{await dynamicMove(moveTo.closest('.dynamic-agent-row').dataset.agentId,moveTo.dataset.menuMove)}catch(e){alert(e.message)}return}
-    var copyTo=event.target.closest('[data-menu-copy]');
-    if(copyTo){try{await dynamicCopy(copyTo.closest('.dynamic-agent-row').dataset.agentId,copyTo.dataset.menuCopy)}catch(e){alert(e.message)}return}
-    var removeBtn=event.target.closest('[data-remove-from-group]');
-    if(removeBtn){try{await removeFromCurrentGroup(removeBtn.closest('.dynamic-agent-row').dataset.agentId)}catch(e){alert(e.message)}return}
-    var toggleMenu=event.target.closest('[data-toggle-via-menu]');
-    if(toggleMenu){
-      var row4=toggleMenu.closest('.dynamic-agent-row');
-      var agent=currentGroupAgents().find(function(a){return Number(a.id)===Number(row4.dataset.agentId)});
-      if(agent){agent.enabled=toggleMenu.dataset.toggleViaMenu==='enable';markDirty();renderRotationBody()}
-      return;
-    }
-    var del=event.target.closest('[data-delete-exception]');
-    if(del){
-      if(!confirmDiscard()||!confirm('¿Eliminar la excepción del '+del.dataset.deleteException+'?'))return;
-      try{await adminApi('/inspector/api/control/exceptions/'+del.dataset.deleteException,{method:'DELETE'});await loadControl();await refreshAll()}catch(e){alert(e.message)}
-      return;
-    }
-    if(event.target.id==='createException'){
-      var date=el('exceptionDate').value,base=el('exceptionBase').value;
-      if(!date)return alert('Elige una fecha');
-      if(!confirmDiscard())return;
-      try{
-        await adminApi('/inspector/api/control/exceptions/'+date,{method:'PUT',body:JSON.stringify({agents:CONTROL_STATE.data.groups?.[base]||[]})});
-        await loadControl();await refreshAll();
-      }catch(e){alert(e.message)}
-    }
-  });
-
-  // Búsqueda y activo/inactivo: solo se repinta la lista, el buscador conserva el foco.
-  el('controlBody').addEventListener('input',function(event){
-    if(event.target.id==='rotationSearch'){CONTROL_STATE.search=event.target.value;renderRotationBody();return}
-    var toggle=event.target.closest('[data-toggle-active]');
-    if(toggle){
-      var row=toggle.closest('.dynamic-agent-row');
-      var agent=currentGroupAgents().find(function(a){return Number(a.id)===Number(row.dataset.agentId)});
-      if(agent){agent.enabled=toggle.checked;markDirty();renderRotationBody()}
-    }
-  });
-
-  // -------- Arrastrar y soltar --------
-  var dragId=null;
-  el('controlBody').addEventListener('dragstart',function(event){
-    var row=event.target.closest('.dynamic-agent-row');
-    if(!row)return;
-    dragId=Number(row.dataset.agentId);
-    row.classList.add('dragging');
-    if(event.dataTransfer){event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',String(dragId))}
-  });
-  el('controlBody').addEventListener('dragend',function(event){
-    var row=event.target.closest('.dynamic-agent-row');
-    if(row)row.classList.remove('dragging');
-    document.querySelectorAll('.dynamic-agent-row').forEach(function(r){r.classList.remove('drag-over')});
-    dragId=null;
-  });
-  el('controlBody').addEventListener('dragover',function(event){
-    var row=event.target.closest('.dynamic-agent-row');
-    if(!row||dragId===null)return;
-    event.preventDefault();row.classList.add('drag-over');
-  });
-  el('controlBody').addEventListener('dragleave',function(event){
-    var row=event.target.closest('.dynamic-agent-row');
-    if(row&&!row.contains(event.relatedTarget))row.classList.remove('drag-over');
-  });
-  el('controlBody').addEventListener('drop',function(event){
-    var target=event.target.closest('.dynamic-agent-row');
-    if(!target||dragId===null)return;
-    event.preventDefault();
-    var targetId=Number(target.dataset.agentId);
-    if(targetId===dragId)return;
-    var agents=currentGroupAgents().slice();
-    var from=agents.findIndex(function(a){return Number(a.id)===dragId});
-    var to=agents.findIndex(function(a){return Number(a.id)===targetId});
-    if(from<0||to<0)return;
-    agents.splice(to,0,agents.splice(from,1)[0]);
-    CONTROL_STATE.data.groups[CONTROL_STATE.activeTab]=agents;
-    markDirty();renderRotationBody();
-    dragId=null;
-  });
-
-  // -------- Modal para agregar asesor --------
-  el('closeAdvisorModal').addEventListener('click',function(event){event.preventDefault();event.stopPropagation();closeAdvisorModal()});
-  el('advisorModal').addEventListener('click',function(event){if(event.target===el('advisorModal'))closeAdvisorModal()});
-  el('advisorSearch').addEventListener('input',function(){renderAdvisorModalList(CONTROL_STATE.data?.agents||[])});
-  el('advisorModalList').addEventListener('click',async function(event){
-    var del=event.target.closest('[data-delete-master]');
-    if(del){try{await deleteMasterAdvisor(Number(del.dataset.deleteMaster))}catch(e){alert(e.message)}return}
-    var btn=event.target.closest('[data-add-existing]');
-    if(btn){
-      if(!confirmDiscard())return;
-      try{
-        await adminApi('/inspector/api/control/agents/copy',{method:'POST',body:JSON.stringify({targetGroup:CONTROL_STATE.activeTab,agentId:Number(btn.dataset.addExisting)})});
-        closeAdvisorModal();
-        await loadControl();await refreshAll();
-      }catch(e){alert(e.message)}
-    }
-  });
-  el('advisorCreateBtn').addEventListener('click',async function(){try{await createAdvisorFromModal()}catch(e){alert(e.message)}});
-  el('advisorNewName').addEventListener('keydown',async function(event){
-    if(event.key==='Enter'){event.preventDefault();try{await createAdvisorFromModal()}catch(e){alert(e.message)}}
-  });
-
-  // Escape cierra primero el modal de arriba.
-  document.addEventListener('keydown',function(event){
-    if(event.key!=='Escape')return;
-    if(!el('advisorModal').classList.contains('hidden')){event.preventDefault();closeAdvisorModal();return}
-    if(!el('controlModal').classList.contains('hidden')){event.preventDefault();el('controlModal').classList.add('hidden')}
   });
 
   if(token())refreshAll();

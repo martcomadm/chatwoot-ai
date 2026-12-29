@@ -1,30 +1,10 @@
-# MARTCOM AI V3.3.0 — Conversational Judgment Engine
+# MARTCOM AI — Mía
 
-V3.3.0 mantiene Advisor Affinity, Automatic Handoff, Conversation Orchestrator e Inspector y añade juicio conversacional determinista.
+Asistente virtual que junta los datos del cliente en Chatwoot y asigna el chat a un asesor.
 
-## Prioridad de conversación
-1. Atención humana solicitada.
-2. Pregunta explícita del cliente.
-3. Objeción.
-4. Corrección.
-5. Datos nuevos.
-6. Siguiente slot del planner.
+- Datos: necesidad, nombre, edad, ocupación, CURP y NSS (se pide una vez, no es obligatorio).
+- Asigna de inmediato si piden un asesor, reportan un pago o están molestos.
+- `/panel`: asesores, días de trabajo y estado de los chats. Requiere `INSPECTOR_ADMIN_TOKEN`.
+- `/inspector`: revisión técnica de conversaciones. Requiere `INSPECTOR_TOKEN`.
 
-## Nuevas protecciones
-- Segunda insistencia de precio puede escalar a asesor humano.
-- Preferencia por atención personal produce handoff inmediato.
-- CURP/NSS pueden quedar `ask_later`, `unavailable` o `refused` y no se vuelven a solicitar en bucle.
-- `Mil gracias` y frases de cortesía no pueden transformarse en nombre.
-- Subject Resolver V2 distingue mejor casos para esposo/padre/etc.
-- Preguntas como `Cotización de qué?` y `Qué es CURP?` tienen prioridad sobre el cuestionario.
-
-## Persistencia
-Conservar el volumen `/app/data`.
-No se requieren variables nuevas.
-
-## Inspector
-Inspector 1.3 muestra señales de juicio, objeciones, preferencia humana y preguntas bloqueadas.
-
-
-## Inspector V1.4
-Filtro por fecha y Operations Control Center persistente. Requiere `INSPECTOR_ADMIN_TOKEN` para edición. La configuración se guarda en `/app/data/handoff-config.json`.
+Datos persistentes en `/app/data`. Pruebas: `npm test`.

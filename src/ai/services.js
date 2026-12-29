@@ -1,10 +1,20 @@
 import { jsonFrom } from "./json.js";
 import { historyOf, arrays } from "../utils/conversation.js";
 import { MARTCOM_KNOWLEDGE } from "../knowledge/martcom.js";
+import { transcribeAudioAttachment } from "./audio.js";
+import { readDocuments } from "./documents.js";
 import { validateNameCandidate } from "../semantic/name-validator.js";
 
 export class AiServices {
   constructor(openai, config) { this.openai = openai; this.config = config; }
+
+  transcribeAudio(attachment) {
+    return transcribeAudioAttachment(this.openai, attachment, { model: this.config.transcribeModel });
+  }
+
+  readDocuments(attachments) {
+    return readDocuments(this.openai, attachments, { model: this.config.model });
+  }
 
   async extractAmbiguous(memory, combinedText, conversation) {
     const response = await this.openai.responses.create({
@@ -17,16 +27,28 @@ CURP y NSS nunca son nombres. Un nombre completo escrito solo sí debe extraerse
     return jsonFrom(response.output_text);
   }
 
-  async generateDecision(conversation, labels, memory, planner, combinedText) {
+  async generateDecision(conversation, memory, planner, combinedText) {
     const response = await this.openai.responses.create({
       model: this.config.model,
-      instructions: `${MARTCOM_KNOWLEDGE}\n\nMEMORIA:\n${JSON.stringify(memory, null, 2)}\n\nDECISIÓN COMERCIAL:\n${JSON.stringify(planner, null, 2)}\n\nDevuelve solo JSON:\n{"reply":"mensaje breve","question_key":"nombre|edad|actividad|tiene_imss|ultima_cotizacion|necesidad_principal|curp|nss|aclarar_contradiccion|afiliado_imss_al_fallecer|afore_contactada|motivo_negativa|beneficiarios_fallecimiento|detalle_retiro_afore|detalle_pension_fallecimiento|detalle_queja|null","add_labels":[],"remove_labels":[],"handoff":false,"handoff_reason":""}\nObedece al planner y a la intención detectada. JERARQUÍA V3.3.2:
-- Negation Scope: no interpretes automáticamente “No quiero información por favor gracias” como rechazo; puede ser “No, quiero información”. Si hay ambigüedad, confirma una sola vez.
-- Una frase ambigua nunca debe activar no_quiere_el_servicio.
-- Solo trata como rechazo frases claras como “no me interesa”, “no quiero el servicio”, “ya no quiero continuar”. 1) preferencia humana/handoff, 2) pregunta explícita del cliente, 3) objeción, 4) corrección del cliente, 5) datos nuevos, 6) siguiente slot. Si MEMORIA.orchestration.direct_answer tiene contenido, responde primero esa duda de forma natural y después, solo si planner.question_key existe, formula esa única pregunta. No ignores preguntas explícitas del cliente. No vuelvas a pedir un dato cuyo slot esté unavailable, refused o ask_later, ni uno incluido en blocked_questions. Si el cliente pregunta precio, responde primero la duda y explica qué dato mínimo falta para cotizar. No ignores la pregunta para pedir nombre. Una primera o segunda pregunta por costo no obliga a transferir; una tercera insistencia puede escalar. Si el planner corresponde a COTIZACION_SEMANAS, prioriza edad antes que nombre cuando la edad aún falta. No hagas afirmaciones concluyentes sobre pensión, semanas necesarias, modalidad legal, alta patronal o mecánica jurídica si no están expresamente en conocimiento autorizado; presenta esos puntos como sujetos a revisión. Si el planner es especializado, no conviertas el caso en cotización o afiliación.
-Para RETIRO_AFORE_FALLECIMIENTO está prohibido pedir edad, actividad, CURP, NSS o hablar de cotización. Si caso_sujeto.tipo es "tercero", cualquier CURP/NSS solicitado corresponde al titular del caso, no necesariamente a quien escribe. Expresa empatía una sola vez y pregunta únicamente el dato indicado por el planner.
-Acciones especializadas: preguntar_afiliacion_fallecido = preguntar si el fallecido tenía IMSS; preguntar_gestion_afore = preguntar si ya acudieron a la AFORE; preguntar_motivo_negativa = preguntar el motivo comunicado; preguntar_beneficiarios = preguntar quiénes son beneficiarios. Máximo ${this.config.maxReplyChars} caracteres. Una sola pregunta. Usa únicamente el asesor ${memory.asesor_presentacion || "asignado"}. No agregues cliente, venta, cerrado ni no_contesta.`,
-      input: `MENSAJES NUEVOS:\n${combinedText}\n\nETIQUETAS:\n${labels.join(", ") || "ninguna"}\n\nHISTORIAL:\n${historyOf(conversation, this.config.maxHistory)}`,
+      instructions: `${MARTCOM_KNOWLEDGE}
+MEMORIA:
+${JSON.stringify(memory, null, 2)}
+
+SIGUIENTE PASO:
+${JSON.stringify(planner, null, 2)}
+
+Devuelve solo JSON:
+{"reply":"mensaje breve","question_key":${JSON.stringify(planner.question_key || null)},"add_labels":[],"handoff":null}
+
+- Pregunta únicamente el dato de question_key. Si es null, contesta sin pedir datos.
+- Si MEMORIA.orchestration.direct_answer tiene contenido, úsalo para contestar primero la duda.
+- Los datos que pidas son del titular del trámite. Si caso_sujeto.tipo es "tercero", es la otra persona y no quien escribe.
+- Significado de question_key: necesidad_principal = qué busca (servicio médico, semanas, INFONAVIT, AFORE); actividad = a qué se dedica; nss = Número de Seguridad Social, aclarando que si no lo tiene no pasa nada; afiliado_imss_al_fallecer = si el familiar fallecido tenía IMSS; afore_contactada = si ya acudieron a la AFORE; motivo_negativa = qué motivo les dieron; beneficiarios_fallecimiento = quiénes son los beneficiarios.
+- En casos de fallecimiento muestra empatía una sola vez.
+- handoff: "pide_asesor" si pide que lo atienda una persona o le llamen, "pago" si dice que ya pagó, "molestia" si está enojado; si no, null.
+- add_labels: solo "no_quiere_el_servicio" si lo rechaza claramente ("ya no me interesa"). “No quiero información por favor gracias” es ambiguo: pregunta antes.
+- Máximo ${this.config.maxReplyChars} caracteres.`,
+      input: `MENSAJES NUEVOS:\n${combinedText}\n\nHISTORIAL:\n${historyOf(conversation, this.config.maxHistory)}`,
     });
     return jsonFrom(response.output_text);
   }
@@ -34,19 +56,10 @@ Acciones especializadas: preguntar_afiliacion_fallecido = preguntar si el fallec
   async repairDecision(conversation, memory, planner, combinedText, decision, reasons) {
     const response = await this.openai.responses.create({
       model: this.config.model,
-      instructions: `${MARTCOM_KNOWLEDGE}\nReescribe la respuesta porque falló calidad: ${reasons.join(", ")}. Obedece: ${JSON.stringify(planner)}. Devuelve el mismo JSON. Una pregunta, natural, sin recitar memoria.`,
+      instructions: `${MARTCOM_KNOWLEDGE}\nReescribe la respuesta porque falló: ${reasons.join(", ")}. Siguiente paso: ${JSON.stringify(planner)}. Devuelve el mismo JSON. Máximo una pregunta.`,
       input: `MEMORIA:\n${JSON.stringify(memory)}\n\nMENSAJES:\n${combinedText}\n\nRESPUESTA RECHAZADA:\n${JSON.stringify(decision)}\n\nHISTORIAL:\n${historyOf(conversation, this.config.maxHistory)}`,
     });
     return jsonFrom(response.output_text);
-  }
-
-  async handoffSummary(conversation, reason, memory) {
-    const response = await this.openai.responses.create({
-      model: this.config.model,
-      instructions: `Genera una nota privada breve. No inventes. Formato:\nAXEL IA - RESUMEN\nNombre:\nEdad:\nActividad:\nNecesidad:\nPlan probable:\nIMSS actual:\nSituación laboral:\nAFORE actual:\nCURP recibida:\nNSS recibido:\nDocumentos:\nContradicciones:\nMotivo de transferencia:\nSi falta algo escribe “No informado”.`,
-      input: `MOTIVO:\n${reason}\n\nMEMORIA:\n${JSON.stringify(memory, null, 2)}\n\nHISTORIAL:\n${historyOf(conversation, this.config.maxHistory)}`,
-    });
-    return response.output_text.trim().slice(0, 1800);
   }
 }
 
@@ -55,7 +68,7 @@ export function mergeMemory(current, ...patches) {
   for (const patch of patches) {
     if (!patch) continue;
 
-    for (const key of ["edad","actividad","tipo_trabajo","tiene_imss","ultima_cotizacion","necesidad_principal","afore_actual","asesor_presentacion","curp_valor"]) {
+    for (const key of ["edad","actividad","tipo_trabajo","tiene_imss","ultima_cotizacion","necesidad_principal","afore_actual","curp_valor","nss_valor"]) {
       const value = patch[key];
       if (value !== null && value !== undefined && value !== "") next[key] = value;
     }

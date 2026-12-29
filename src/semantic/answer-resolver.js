@@ -15,6 +15,9 @@ function shortYesNo(text) {
 }
 
 
+// Una duda o un saludo no es la ocupación del cliente.
+const NOT_AN_ACTIVITY = /\?|^(?:cuanto|que|como|donde|cuando|quien|por que|para que)\b|^(?:hola|buen[oa]s?(?: \w+)?|gracias|ok|okay|claro|si claro)[.! ]*$|\b(?:precio|costo|cuesta|asesora?)\b/;
+
 export function resolveAnswer(text, memory = {}) {
   const key = memory?.ultima_pregunta || memory?.flujo?.siguiente_paso || null;
   const patch = {};
@@ -48,7 +51,7 @@ export function resolveAnswer(text, memory = {}) {
       patch.tipo_trabajo = job.value;
       resolved.push("actividad");
       events.push({ field: "actividad", value: job.value, rule: job.rule });
-    } else if (String(text ?? "").trim().length >= 3 && String(text).trim().length <= 120) {
+    } else if (String(text ?? "").trim().length >= 3 && String(text).trim().length <= 120 && !NOT_AN_ACTIVITY.test(normalized(text)) && !normalizeCurp(text).valid) {
       patch.actividad = String(text).trim();
       resolved.push("actividad");
       events.push({ field: "actividad", value: patch.actividad, rule: "free_activity_answer" });

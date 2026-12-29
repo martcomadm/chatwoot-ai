@@ -1,9 +1,5 @@
 import { planIntentFlow } from "../intent/flows.js";
-import { slotBlocked } from "../semantic/slot-governance.js";
-import { sensitiveSlotSuppressed } from "../semantic/conversational-patience.js";
-
-const present=v=>v!==null&&v!==undefined&&v!=="";
-const resolved=(memory,key)=>(memory.resolved_questions||[]).includes(key);
+import { planCapture } from "../core/capture.js";
 
 export function analyzeSales(memory){
   const interests=memory.intereses||{};
@@ -18,29 +14,9 @@ export function analyzeSales(memory){
   return {plan_recomendado:plan,temperatura:temperature,problema:problem};
 }
 
+// Mía solo junta datos: primero los flujos especiales y después nombre, edad, ocupación, necesidad, CURP y NSS.
 export function planNext(memory){
-  const intentPlan = planIntentFlow(memory);
-  if (intentPlan && !(intentPlan.question_key && resolved(memory,intentPlan.question_key))) return intentPlan;
-
-  const pendingConflicts=(memory.contradicciones||[]).filter((item)=>{
-    if(typeof item!=="object"||!item?.id) return false;
-    return !(memory.conflictos_resueltos||[]).includes(item.id);
-  });
-  if(pendingConflicts.length && !resolved(memory,"aclarar_contradiccion")) return {action:"aclarar_contradiccion",question_key:"aclarar_contradiccion",rephrase:false};
-
-  if(!present(memory.necesidad_principal) && !Object.values(memory.intereses||{}).some(Boolean) && !resolved(memory,"necesidad_principal")) return {action:"preguntar_necesidad",question_key:"necesidad_principal",rephrase:false};
-  if((memory.tiene_imss===null || memory.tiene_imss===undefined) && !resolved(memory,"tiene_imss")) return {action:"preguntar_imss",question_key:"tiene_imss",rephrase:false};
-  if(!present(memory.nombre) && !resolved(memory,"nombre")) return {action:"preguntar_nombre",question_key:"nombre",rephrase:false};
-  if(!present(memory.edad) && !resolved(memory,"edad")) return {action:"preguntar_edad",question_key:"edad",rephrase:false};
-  if(!present(memory.actividad) && !resolved(memory,"actividad")) return {action:"preguntar_actividad",question_key:"actividad",rephrase:false};
-
-  if(!memory.curp_recibida && !resolved(memory,"curp") && !slotBlocked(memory,"curp") && !sensitiveSlotSuppressed(memory,"curp") && memory.slots?.curp_disponible!==false) {
-    return {action:"solicitar_curp",question_key:"curp",rephrase:false};
-  }
-  if(!memory.nss_recibido && !resolved(memory,"nss") && !slotBlocked(memory,"nss") && !sensitiveSlotSuppressed(memory,"nss") && memory.slots?.nss_disponible!==false) return {action:"solicitar_nss",question_key:"nss",rephrase:false};
-  if(memory.data_collection?.sensitive_requests_suppressed || ["unavailable","promised_later","searching","declined","ask_later","refused"].includes(memory.slots?.curp_estado)) return {action:"esperar_o_continuar_sin_dato_sensible",question_key:null,specialized:true};
-  if(memory.slots?.curp_disponible===false && memory.slots?.nss_disponible===false) return {action:"transferir_datos_no_disponibles",question_key:null,specialized:true};
-  return {action:"transferir",question_key:null};
+  return planIntentFlow(memory) || planCapture(memory);
 }
 
 export function answered(memory,key){

@@ -14,7 +14,7 @@ export function detectDirectRequest(text){
 export function directAnswerText(request){
   if(!request) return null;
   if(request.answerKey==='services') return 'Manejamos opciones de afiliación que pueden incluir servicio médico, cotización de semanas y beneficiarios; también existe una opción con aportaciones relacionadas con AFORE e INFONAVIT.';
-  if(request.answerKey==='price') return 'El costo depende del plan y del salario con el que se realice el registro; no quiero darte una cantidad incorrecta sin revisar qué opción corresponde a tu caso.';
+  if(request.answerKey==='price') return 'Los costos te los da directamente un asesor, según lo que necesites.';
   if(request.answerKey==='trust') return 'Atendemos clientes de todo México y nuestra operación está en CDMX. Si antes de compartir datos quieres validar información de la empresa, con gusto podemos ayudarte a hacerlo.';
   if(request.answerKey==='b2b') return 'Claro. Si lo que buscas es comercializar afiliaciones o trabajar como proveedor, ese es un proceso distinto al de afiliación de un cliente.';
   return null;

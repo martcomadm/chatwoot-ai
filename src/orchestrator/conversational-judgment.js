@@ -31,18 +31,13 @@ export function detectObjection(text){
   return null;
 }
 
-export function controlledAnswer(key,memory={}){
-  const isWeeksQuote = memory?.intent?.id === "COTIZACION_SEMANAS"
-    || memory?.intereses?.semanas_cotizadas
-    || /semanas/i.test(String(memory?.necesidad_principal||""));
+export function controlledAnswer(key){
   const answers={
-    price:isWeeksQuote
-      ? 'El costo depende de la opción y del salario de registro. Como buscas completar semanas, necesito revisar unos datos mínimos para darte una cotización correcta y no inventarte una cifra.'
-      : 'El costo depende del plan y del salario con el que se realice el registro. No quiero darte una cifra incorrecta sin revisar qué opción corresponde a tu caso.',
+    price:'Los costos te los da directamente un asesor, según lo que necesites.',
     services:'Manejamos opciones que pueden incluir servicio médico, cotización de semanas y beneficiarios; también existe una opción que puede contemplar aportaciones relacionadas con AFORE e INFONAVIT según el caso.',
     trust:'Atendemos clientes de todo México y nuestra operación está en CDMX. Si antes de compartir datos quieres validar información de la empresa, es totalmente válido hacerlo primero.',
-    clarify_quote:'Me refiero a la cotización de la opción de afiliación que corresponda a tu caso: el plan, el salario de registro y los beneficios que buscas.',
-    explain_curp:'La CURP es la Clave Única de Registro de Población; no es solamente la fecha de nacimiento. Si no la tienes a la mano, podemos dejar ese dato pendiente por ahora.',
+    clarify_quote:'Me refiero a revisar qué opción te conviene. Un asesor te explica los detalles y el costo.',
+    explain_curp:'La CURP es la Clave Única de Registro de Población: son 18 letras y números. Si no la tienes a la mano, puedes mandarla después.',
     operational_model:'Ese punto debe explicarse con precisión según el servicio y tu caso. Prefiero que un asesor te lo aclare directamente antes de darte una respuesta incorrecta.',
   };
   return answers[key]||null;
@@ -61,7 +56,7 @@ export function analyzeJudgment(text,memory={}){
     question,
     objection,
     humanPreference,
-    directAnswer:controlledAnswer(question?.answerKey,memory),
+    directAnswer:controlledAnswer(question?.answerKey),
     interrupt:{
       active:Boolean(question||objection||humanPreference),
       type:humanPreference?'human_preference':objection?.type||question?.type||null,

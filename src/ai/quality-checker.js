@@ -1,3 +1,5 @@
+import { waitingForClient } from "../core/capture.js";
+
 const banned=[
   "tengo anotado","tengo registrado","confirmo que","ya registré","ya registre",
   "queda registrado","veo que","perfecto, tengo","para comenzar el diagnóstico"
@@ -51,10 +53,9 @@ export function checkReply(reply,{memory,questionKey,maxChars=850}){
   if(questionKey==="tiene_imss"&&memory.tiene_imss!==null&&memory.tiene_imss!==undefined) reasons.push("imss_ya_conocido");
   if(questionKey==="curp"&&memory.curp_recibida) reasons.push("curp_ya_recibida");
   if(questionKey==="nss"&&memory.nss_recibido) reasons.push("nss_ya_recibido");
-  if(["curp","nss"].includes(questionKey)){
-    const state=memory?.slots?.[`${questionKey}_estado`];
-    if(["promised_later","searching","unavailable","declined","ask_later","refused"].includes(state) || memory?.data_collection?.sensitive_requests_suppressed) reasons.push(`dato_sensible_suprimido:${questionKey}`);
-  }
+  if(questionKey==="curp" && waitingForClient(memory,"curp")) reasons.push("dato_sensible_suprimido:curp");
+  if(/\bsoy (?:un |una |tu |su )?(?:asesora?|ejecutiv[oa])\b/i.test(text)) reasons.push("se_presenta_como_asesor");
+  if(/\$\s?\d|\b\d[\d,.]*\s*(?:pesos|mxn)\b/i.test(text)) reasons.push("da_un_precio");
 
   if(questionKey && (memory?.resolved_questions||[]).includes(questionKey)) reasons.push(`pregunta_resuelta:${questionKey}`);
   return {ok:reasons.length===0,reasons};

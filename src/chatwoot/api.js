@@ -2,6 +2,7 @@ export class ChatwootApi {
   constructor(config) { this.config = config; }
   async request(path, options = {}) {
     const response = await fetch(this.config.baseUrl + path, {
+      signal: AbortSignal.timeout(20000),
       ...options,
       headers: { "Content-Type": "application/json", api_access_token: this.config.token, ...(options.headers || {}) },
     });
@@ -19,6 +20,7 @@ export class ChatwootApi {
       method: "POST", body: JSON.stringify({ content, message_type: "outgoing", private: isPrivate }),
     });
   }
+  listAgents() { return this.request(`/api/v1/accounts/${this.config.accountId}/agents`); }
   assignConversation(id, assigneeId) {
     return this.request(`/api/v1/accounts/${this.config.accountId}/conversations/${id}/assignments`, {
       method: "POST", body: JSON.stringify({ assignee_id: Number(assigneeId) }),

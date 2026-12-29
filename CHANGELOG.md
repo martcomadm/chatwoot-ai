@@ -1,3 +1,14 @@
+## Core V3.4.0 — Mía junta datos y asigna
+- Se presenta siempre como Mía, asistente virtual. Ya no usa el nombre de un asesor ni vende o cotiza.
+- Pide necesidad, nombre, edad, ocupación y CURP. El NSS se pide una sola vez; si no lo tiene o no contesta en 10 minutos, asigna igual.
+- Transcribe audios. Lee fotos y PDF: INE, CURP, NSS y comprobantes de pago. Un archivo por sí solo ya no asigna.
+- Pedir asesor, reportar un pago o molestarse asigna de inmediato.
+- Panel nuevo en `/panel` (clave: `INSPECTOR_ADMIN_TOKEN`): asesores por día y estado de los chats. Sustituye al Control operativo.
+- El turno es de quien lleva más tiempo sin recibir un chat. Si Chatwoot rechaza a un asesor, pasa al siguiente.
+- Sin asesores disponibles, el chat queda pendiente y se reintenta cada 5 minutos.
+- Los asesores se guardan en `/app/data/advisors.json`; la primera vez se copian de `handoff-config.json`, que no se modifica.
+- Los modelos retirados por OpenAI se cambian por su reemplazo.
+
 ## Inspector V1.6.1 — Correcciones del Inspector
 - Elimina bloque duplicado dentro de `setRange()` que volvía a registrar listeners en cada clic de fecha (acciones de asesores repetidas N veces).
 - Control Operativo: "Siguiente" y "Último" vuelven a mostrarse (se leía la rotación como objeto en lugar de array).

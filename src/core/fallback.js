@@ -1,4 +1,4 @@
-export function fallbackDecision(memory, planner, combinedText) {
+export function fallbackDecision(memory, planner) {
   const specialized = {
     afiliado_imss_al_fallecer: "Lamento mucho la pérdida. ¿Tu familiar tenía afiliación vigente al IMSS cuando falleció?",
     afore_contactada: "¿Ya acudieron a la AFORE para solicitar la orientación o el retiro de los recursos?",
@@ -9,30 +9,35 @@ export function fallbackDecision(memory, planner, combinedText) {
     detalle_queja: "Lamento lo ocurrido. ¿Me puedes contar brevemente qué pasó para canalizarlo correctamente?",
   };
   if (specialized[planner?.question_key]) {
-    return { reply: specialized[planner.question_key], question_key: planner.question_key, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "" };
+    return { reply: specialized[planner.question_key], question_key: planner.question_key, add_labels: [], handoff: null };
   }
 
-  const hasAfore = Boolean(memory?.intereses?.afore) || /afor[eé]|aportaciones?/i.test(combinedText);
-  const continuity = Boolean(memory?.contexto_laboral?.busca_continuidad) || /constantes?|continuidad|sin cambios cada semana/i.test(combinedText);
-  const prefix = hasAfore ? (continuity ? "Entiendo: buscas continuidad en el alta y las aportaciones a tu AFORE." : "Claro, podemos orientarte sobre una opción con aportaciones a tu AFORE.") : "Claro, te ayudo a revisar tu caso.";
+  const forOther = memory?.caso_sujeto?.tipo === "tercero";
+  const prefix = "Claro, con gusto te ayudo.";
   const questions = {
-    necesidad_principal: "¿Qué te interesa principalmente: servicio médico, semanas, INFONAVIT o AFORE?",
-    tiene_imss: "¿Actualmente tienes un alta activa ante el IMSS?",
+    necesidad_principal: "¿Qué te interesa: servicio médico, semanas cotizadas, INFONAVIT o AFORE?",
     nombre: "¿Me compartes tu nombre completo, por favor?",
     edad: "¿Cuántos años tienes?",
     actividad: "¿A qué te dedicas actualmente?",
-    curp: "¿Me compartes tu CURP para revisar la cotización?",
-    nss: "¿Me compartes tu Número de Seguridad Social?",
-    aclarar_contradiccion: "¿Me confirmas cuál de los datos anteriores es el correcto?",
+    curp: "¿Me compartes tu CURP? Puedes escribirla o mandar una foto.",
+    nss: "¿Tienes a la mano tu Número de Seguridad Social? Si no lo tienes, no hay problema.",
   };
   const direct = memory?.orchestration?.direct_answer;
   if (planner?.action === "esperar_o_continuar_sin_dato_sensible") {
-    return { reply: direct || "No hay problema, dejamos ese dato pendiente por ahora. Cuando lo tengas a la mano continuamos.", question_key:null, add_labels:[], remove_labels:[], handoff:false, handoff_reason:"" };
+    return { reply: direct || "No hay problema, dejamos ese dato pendiente por ahora. Cuando lo tengas a la mano continuamos.", question_key:null, add_labels:[], handoff:null };
   }
   if (planner?.direct_answer_first && !planner?.question_key && direct) {
-    return { reply: direct, question_key:null, add_labels:[], remove_labels:[], handoff:false, handoff_reason:"" };
+    return { reply: direct, question_key:null, add_labels:[], handoff:null };
   }
-  const nextQuestion = questions[planner?.question_key] || (direct ? "" : "¿Me compartes un poco más sobre tu situación?");
-  const reply = [direct || prefix, nextQuestion].filter(Boolean).join(" ").trim();
-  return { reply, question_key: planner?.question_key || null, add_labels: [], remove_labels: [], handoff: false, handoff_reason: "" };
+  const others = {
+    nombre: "¿Me compartes el nombre completo de la persona que se va a afiliar?",
+    edad: "¿Cuántos años tiene?",
+    actividad: "¿A qué se dedica actualmente?",
+    curp: "¿Me compartes su CURP? Puedes escribirla o mandar una foto.",
+    nss: "¿Tienes a la mano su Número de Seguridad Social? Si no lo tiene, no hay problema.",
+  };
+  const nextQuestion = (forOther && others[planner?.question_key]) || questions[planner?.question_key] || (direct ? "" : "¿Me compartes un poco más sobre tu situación?");
+  const started = Boolean(memory?.ultima_respuesta_agente);
+  const reply = [direct || (started ? "" : prefix), nextQuestion].filter(Boolean).join(" ").trim();
+  return { reply, question_key: planner?.question_key || null, add_labels: [], handoff: null };
 }

@@ -37,7 +37,7 @@ export function loadConfig() {
       agentId: Number(process.env.CHATWOOT_AI_AGENT_ID),
       token: process.env.CHATWOOT_ACCESS_TOKEN,
     },
-    openai: { apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL },
+    openai: { apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL, transcribeModel: process.env.OPENAI_TRANSCRIBE_MODEL || "gpt-transcribe" },
     ai: {
       timezone: process.env.AI_TIMEZONE || "America/Mexico_City",
       startHour: Number(process.env.AI_START_HOUR || 7),
@@ -48,14 +48,12 @@ export function loadConfig() {
       assignedLabel: process.env.AI_ASSIGNED_LABEL || "asignado",
       unattendedLabel: process.env.AI_UNATTENDED_LABEL || "sin_atender",
       validationLabel: process.env.AI_VALIDATION_LABEL || "validacion",
-      introAgents: String(process.env.AI_INTRO_AGENTS || "Susana Solis,Carlos Ruiz,Jozic Martinez")
-        .split(",").map(v => v.trim()).filter(Boolean),
     },
     storage: {
       memoryFile: process.env.MEMORY_FILE || "/app/data/conversation-memory.json",
-      rotationFile: process.env.AGENT_ROTATION_FILE || "/app/data/agent-rotation.json",
-      handoffRotationFile: process.env.HANDOFF_ROTATION_FILE || "/app/data/handoff-rotation.json",
+      advisorsFile: process.env.ADVISORS_FILE || "/app/data/advisors.json",
       inspectorEventsFile: process.env.INSPECTOR_EVENTS_FILE || "/app/data/inspector-events.json",
+      // Rotación anterior: solo se lee la primera vez para pasar los asesores al panel nuevo.
       handoffConfigFile: process.env.HANDOFF_CONFIG_FILE || "/app/data/handoff-config.json",
     },
     handoff: {

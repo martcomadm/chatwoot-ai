@@ -5,12 +5,13 @@ const EMPTY = {
   nombre:null,primer_nombre:null,edad:null,actividad:null,tipo_trabajo:null,tiene_imss:null,
   ultima_cotizacion:null,necesidad_principal:null,necesidades:[],intereses:{},
   contexto_laboral:{},afore_actual:null,pregunta_cambio_afore:false,
-  curp_recibida:false,curp_valor:null,nss_recibido:false,documentos_recibidos:[],contradicciones:[],
+  curp_recibida:false,curp_valor:null,curp_invalida:null,nss_recibido:false,nss_valor:null,documentos_recibidos:[],contradicciones:[],
   ventas:{plan_recomendado:null,temperatura:"frio",problema:null},
   intent:{id:null,label:null,family:null,priority:"normal",confidence:0,evidence:[],alternatives:[],classified_at:null,source:null},
   caso_fallecimiento:{afiliado_imss_al_fallecer:null,afore_contactada:null,pension_negada:false,motivo_negativa:null,beneficiarios:[],menor_beneficiario:null},
   flujo:{fase:"inicio",siguiente_paso:null},
   asesor_presentacion:null,presentacion_realizada:false,
+  intentos:{},archivos_fallidos:0,
   preguntas_realizadas:[],resolved_questions:[],blocked_questions:[],conflictos_resueltos:[],
   slots:{nss_disponible:null,curp_disponible:null,nss_estado:null,curp_estado:null},
   data_collection:{active_pause:false,paused_slot:null,pause_reason:null,sensitive_requests_suppressed:false,pressure_detected:false,last_state_at:null},
@@ -18,7 +19,7 @@ const EMPTY = {
   pension_data:{semanas:null,ley:null,anos_sin_cotizar:null},
   orchestration:{direct_request:null,direct_answer:null},
   judgment:{price_requests:0,trust_signals:0,last_question_type:null,last_objection:null,human_preference:false},
-  handoff:{status:null,completed:false,agent_id:null,agent_name:null,group:null,rotation_position:null,total_agents:null,reason:null,assigned_at:null,last_error:null,last_attempt_at:null},
+  handoff:{status:null,completed:false,agent_id:null,agent_name:null,group:null,rotation_position:null,total_agents:null,reason:null,assigned_at:null,last_error:null,last_attempt_at:null,kind:null,notified:false},
   experiencia:{frustration_score:0,frustration_events:[]},
   ultima_pregunta:null,ultima_respuesta_agente:null,
   mensajes_procesados:[],actualizado_en:null
@@ -26,7 +27,7 @@ const EMPTY = {
 
 function deepMerge(base,patch){
   const out={...base,...patch};
-  for(const key of ["intereses","contexto_laboral","ventas","intent","caso_fallecimiento","caso_sujeto","pension_data","orchestration","judgment","handoff","flujo","slots","data_collection","experiencia"]){out[key]={...(base[key]||{}),...(patch[key]||{})};}
+  for(const key of ["intereses","contexto_laboral","ventas","intent","caso_fallecimiento","caso_sujeto","pension_data","orchestration","judgment","handoff","flujo","slots","data_collection","experiencia","intentos"]){out[key]={...(base[key]||{}),...(patch[key]||{})};}
   return out;
 }
 

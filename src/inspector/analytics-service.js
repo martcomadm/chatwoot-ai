@@ -12,7 +12,7 @@ function dateKey(d,tz){
 }
 function hourKey(d,tz){return Number(new Intl.DateTimeFormat("en-US",{hour:"2-digit",hourCycle:"h23",timeZone:tz}).format(d))}
 function updated(m){return safeDate(m?.actualizado_en||m?.updated_at||m?.created_at)}
-function advisor(m){return m?.advisor_affinity?.agent_name||m?.handoff?.agent_name||m?.asesor_presentacion||"Sin asesor"}
+function advisor(m){return m?.handoff?.agent_name||m?.advisor_affinity?.agent_name||"Sin asesor"}
 function intent(m){return m?.intent?.label||m?.intent?.id||m?.necesidad_principal||"Sin clasificar"}
 function version(m){return m?.version||m?.core_version||m?.decision_state?.version||"Sin versión"}
 function handed(m){return m?.handoff?.status==="completed"||m?.advisor_affinity?.status==="assigned"}

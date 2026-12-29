@@ -1,0 +1,52 @@
+export function panelPage() {
+  return `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mía · Panel de asesores</title>
+<link rel="stylesheet" href="/panel/assets/panel.css">
+<script src="/panel/assets/panel.js" defer></script>
+</head>
+<body>
+<form id="login" class="login">
+  <h1>Panel de Mía</h1>
+  <label for="key">Clave de administrador</label>
+  <input id="key" type="password" autocomplete="current-password" required>
+  <button type="submit" class="primary">Entrar</button>
+  <p id="loginError" class="error" role="alert"></p>
+</form>
+<div id="app" hidden>
+  <header>
+    <strong>Panel de Mía</strong>
+    <nav>
+      <button type="button" data-view="advisors" aria-current="page">Asesores</button>
+      <button type="button" data-view="chats">Chats</button>
+    </nav>
+    <button type="button" id="logout" class="plain">Salir</button>
+  </header>
+  <main>
+    <section id="advisors">
+      <div id="notices"></div>
+      <div class="next"><span id="nextLabel"></span><b id="nextName"></b><small id="nextRest"></small></div>
+      <h2>Quién recibe chats</h2>
+      <p class="hint">Prende al asesor y marca los días que trabaja. Los cambios se guardan solos. Cada chat le toca a quien lleva más tiempo sin recibir uno.</p>
+      <div id="advisorList" class="rows"></div>
+      <details id="others"><summary></summary><div id="otherList" class="rows"></div></details>
+    </section>
+    <section id="chats" hidden>
+      <div class="filters">
+        <select id="days" aria-label="Periodo"><option value="1">Hoy</option><option value="2">Desde ayer</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option></select>
+        <div id="statusFilter" class="chips"></div>
+      </div>
+      <div class="scroll"><table>
+        <thead><tr><th>Cliente</th><th>Necesidad</th><th>Situación</th><th>Hora</th></tr></thead>
+        <tbody id="chatRows"></tbody>
+      </table></div>
+    </section>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>`;
+}

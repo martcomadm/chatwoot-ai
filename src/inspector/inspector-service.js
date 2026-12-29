@@ -6,10 +6,6 @@ function lower(value) {
   return String(value ?? "").toLowerCase();
 }
 
-function normalizedName(value) {
-  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
-}
-
 function hasRecentEvent(events, type, sinceMs = 24 * 60 * 60 * 1000) {
   const cutoff = Date.now() - sinceMs;
   return asArray(events).some((event) => event?.type === type && new Date(event.timestamp).getTime() >= cutoff);
@@ -64,13 +60,6 @@ export function buildAlerts(memory, timeline = []) {
     alerts.push({ level: "error", code: "flow_mismatch", message: "El siguiente paso no coincide con el flujo especializado por fallecimiento." });
   }
 
-  if (memory?.advisor_affinity?.agent_id && memory?.asesor_presentacion && normalizedName(memory.advisor_affinity.agent_name) !== normalizedName(memory.asesor_presentacion)) {
-    alerts.push({ level: "warning", code: "identity_affinity_mismatch", message: `Presentación (${memory.asesor_presentacion}) distinta al asesor reservado (${memory.advisor_affinity.agent_name}). Conversación heredada o configuración previa.` });
-  }
-  if (memory?.advisor_affinity?.agent_id && memory?.handoff?.agent_id && Number(memory.advisor_affinity.agent_id) !== Number(memory.handoff.agent_id)) {
-    alerts.push({ level: "error", code: "identity_handoff_mismatch", message: `El handoff fue a ID ${memory.handoff.agent_id}, pero la afinidad reservada corresponde al ID ${memory.advisor_affinity.agent_id}.` });
-  }
-
   if (memory?.handoff?.status === "pending") {
     alerts.push({ level: "error", code: "handoff_pending", message: `Asignación automática pendiente${memory.handoff.agent_name ? ` para ${memory.handoff.agent_name}` : ""}: ${memory.handoff.last_error || "sin detalle"}.` });
   }
@@ -95,7 +84,6 @@ export function explainDecision(memory, timeline = []) {
   if (memory?.caso_sujeto?.tipo === "tercero") reasons.push(`El caso corresponde a un tercero (${memory.caso_sujeto.relacion || "relación pendiente"}).`);
   if (memory?.slots?.curp_disponible === false) reasons.push("El cliente indicó que la CURP no está disponible; no debe volver a solicitarse.");
   if (Number(memory?.experiencia?.frustration_score || 0) > 0) reasons.push(`Frustración acumulada: ${memory.experiencia.frustration_score}.`);
-  if (memory?.advisor_affinity?.agent_id) reasons.push(`Afinidad de asesor: ${memory.advisor_affinity.agent_name} (ID ${memory.advisor_affinity.agent_id}), reservado para presentación y handoff.`);
   if (memory?.handoff?.status === "completed") reasons.push(`Handoff automático completado con ${memory.handoff.agent_name || memory.handoff.agent_id} (${memory.handoff.group || "turno"}).`);
   if (memory?.handoff?.status === "pending") reasons.push(`Handoff automático pendiente: ${memory.handoff.last_error || "error sin detalle"}.`);
 
@@ -124,10 +112,7 @@ export function summarizeConversation(memory, timeline = [], id = null) {
     nextStep: memory?.flujo?.siguiente_paso || null,
     plan: memory?.ventas?.plan_recomendado || null,
     temperatura: memory?.ventas?.temperatura || null,
-    asesor: memory?.advisor_affinity?.agent_name || memory?.asesor_presentacion || null,
-    presentationAdvisor: memory?.asesor_presentacion || null,
-    affinityAgent: memory?.advisor_affinity?.agent_name || null,
-    affinityAgentId: memory?.advisor_affinity?.agent_id || null,
+    asesor: memory?.handoff?.agent_name || memory?.advisor_affinity?.agent_name || null,
     intent: memory?.intent?.label || memory?.intent?.id || null,
     intentId: memory?.intent?.id || null,
     intentConfidence: memory?.intent?.confidence ?? null,

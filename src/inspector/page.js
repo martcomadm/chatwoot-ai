@@ -20,7 +20,7 @@ export function inspectorPage() {
   <nav class="main-tabs" aria-label="Secciones">
     <button type="button" class="main-tab active" data-main-tab="conversations">Conversaciones</button>
     <button type="button" class="main-tab" data-main-tab="analytics">Análisis</button>
-    <button type="button" class="main-tab" id="controlBtn">Control operativo</button>
+    <a class="main-tab" href="/panel">Asesores</a>
   </nav>
   <div class="session">
     <div id="health" class="health" role="status">Sin conectar</div>
@@ -83,35 +83,6 @@ export function inspectorPage() {
   </section>
 </main>
 
-<div id="controlModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="controlTitle">
-  <div class="modal-card">
-    <div class="modal-head">
-      <div><b id="controlTitle">Control operativo</b><small>Ordena, activa o desactiva asesores por turno sin reiniciar el servicio.</small></div>
-      <button type="button" id="closeControl" class="icon-btn" aria-label="Cerrar">×</button>
-    </div>
-    <div class="admin-auth">
-      <input id="adminToken" type="password" autocomplete="off" placeholder="Token de administrador" aria-label="Token de administrador">
-      <button type="button" id="loadControl" class="btn primary">Abrir control</button>
-    </div>
-    <div id="controlBody"><div class="empty compact">Escribe el token de administrador para editar las rotaciones.</div></div>
-  </div>
-</div>
-
-<div id="advisorModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="advisorTitle">
-  <div class="advisor-modal-card">
-    <div class="modal-head">
-      <div><b id="advisorTitle">Agregar asesor</b><small>Elige un asesor del catálogo o registra uno nuevo.</small></div>
-      <button type="button" id="closeAdvisorModal" class="icon-btn" aria-label="Cerrar">×</button>
-    </div>
-    <div class="advisor-search-wrap"><input id="advisorSearch" type="search" placeholder="Buscar por nombre o ID" aria-label="Buscar asesor"></div>
-    <div class="advisor-create-row">
-      <input id="advisorNewId" type="number" min="1" placeholder="ID en Chatwoot" aria-label="ID en Chatwoot">
-      <input id="advisorNewName" placeholder="Nombre del asesor" aria-label="Nombre del asesor">
-      <button type="button" id="advisorCreateBtn" class="btn">Registrar asesor</button>
-    </div>
-    <div id="advisorModalList" class="advisor-modal-list"></div>
-  </div>
-</div>
 </body>
 </html>`;
 }

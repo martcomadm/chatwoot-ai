@@ -14,23 +14,11 @@ function startApp() {
   };
   const app = express();
   app.use(express.json());
-  app.use(createRouter({ config, memories: { get: id => ({ id }) }, buffer: {}, inspectorEvents: {}, handoffRotation: {}, operationsConfig: {}, chatwoot: {} }));
+  app.use(createRouter({ config, memories: { get: id => ({ id }) }, buffer: {}, inspectorEvents: {}, chatwoot: {} }));
   return new Promise(resolve => {
     const server = app.listen(0, "127.0.0.1", () => resolve({ server, base: `http://127.0.0.1:${server.address().port}` }));
   });
 }
-
-test("admin-check valida solo el token administrador", async t => {
-  const { server, base } = await startApp();
-  t.after(() => server.close());
-  const url = `${base}/inspector/api/control/admin-check`;
-  assert.equal((await fetch(url)).status, 401);
-  assert.equal((await fetch(url, { headers: { "x-inspector-admin-token": "otro" } })).status, 401);
-  assert.equal((await fetch(url, { headers: { "x-inspector-token": "insp-token" } })).status, 401);
-  const ok = await fetch(url, { headers: { "x-inspector-admin-token": "admin-token" } });
-  assert.equal(ok.status, 200);
-  assert.deepEqual(await ok.json(), { ok: true });
-});
 
 test("el token del Inspector ya no se acepta por ?token= en la URL", async t => {
   const { server, base } = await startApp();

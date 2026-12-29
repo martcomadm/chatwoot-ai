@@ -1,4 +1,2 @@
-export { HandoffRotationStore } from "./handoff-rotation-store.js";
+export { AdvisorStore } from "./advisor-store.js";
 export { HandoffRouter } from "./handoff-router.js";
-
-export { OperationsConfigStore } from "./operations-config-store.js";

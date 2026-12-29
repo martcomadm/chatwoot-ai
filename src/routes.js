@@ -7,9 +7,10 @@ import { buildAlerts, dashboardStats, explainDecision, filterConversations, summ
 import { buildDiagnostics } from "./inspector/diagnostics-service.js";
 import { conversationProgress, handoffMetrics, rotationOverview, slotStates } from "./inspector/operations-service.js";
 import { conversationIdOf, inboxIdOf, isContact, isIncoming, messageOf, messagesOf } from "./utils/conversation.js";
+import { createPanelRouter } from "./panel/router.js";
 import { buildAnalytics } from "./inspector/analytics-service.js";
 
-export function createRouter({ config, memories, buffer, inspectorEvents, handoffRotation, operationsConfig }) {
+export function createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot }) {
   const router = express.Router();
   const inspectorPublicPath = fileURLToPath(new URL("./inspector/public/", import.meta.url));
   router.use("/inspector/assets", express.static(inspectorPublicPath, {
@@ -51,7 +52,7 @@ export function createRouter({ config, memories, buffer, inspectorEvents, handof
     const filtered = filterConversations(all, req.query, config.ai.timezone);
     const ids = new Set(filtered.map(item=>Number(item.id)));
     const filteredEvents = events.filter(event=>ids.has(Number(event.conversationId)));
-    res.json({ stats: dashboardStats(filtered, filteredEvents), filters: uniqueFilterOptions(all), handoffs: handoffMetrics(filtered), rotations: rotationOverview(config, handoffRotation, operationsConfig), range:{from:req.query.from||null,to:req.query.to||null} });
+    res.json({ stats: dashboardStats(filtered, filteredEvents), filters: uniqueFilterOptions(all), handoffs: handoffMetrics(filtered), rotations: rotationOverview(advisors, config.ai.timezone), range:{from:req.query.from||null,to:req.query.to||null} });
   });
   router.get("/inspector/api/diagnostics", (req, res) => {
     if (!inspectorAuthorized(req)) return res.status(401).json({ error: "Token del Inspector inválido" });
@@ -82,7 +83,7 @@ export function createRouter({ config, memories, buffer, inspectorEvents, handof
       diagnostics: buildDiagnostics({ config, memories, inspectorEvents }),
       progress: conversationProgress(memory),
       slots: slotStates(memory),
-      rotations: rotationOverview(config, handoffRotation, operationsConfig),
+      rotations: rotationOverview(advisors, config.ai.timezone),
     });
   });
 
@@ -101,100 +102,7 @@ export function createRouter({ config, memories, buffer, inspectorEvents, handof
     }
   });
 
-  router.get("/inspector/api/control/rotations", (req,res)=>{
-    if(!inspectorAuthorized(req)) return res.status(401).json({error:"Token del Inspector inválido"});
-    const state = operationsConfig.snapshot();
-    res.json({
-      adminEnabled:Boolean(config.inspector.adminToken),
-      groups:state.groups,
-      agents:operationsConfig.allAgents(),
-      exceptions:state.exceptions,
-      audit:(state.audit||[]).slice().reverse().slice(0,100),
-      rotations:rotationOverview(config,handoffRotation,operationsConfig)
-    });
-  });
-
-  // Valida el token administrador al abrir el Control Operativo (antes solo fallaba al guardar).
-  router.get("/inspector/api/control/admin-check", (req,res)=>{
-    if(!inspectorAdminAuthorized(req)) return res.status(401).json({error:"Token administrador inválido"});
-    res.json({ok:true});
-  });
-
-  router.put("/inspector/api/control/rotations/:group", express.json(), async (req,res)=>{
-    if(!inspectorAdminAuthorized(req)) return res.status(401).json({error:"Token administrador inválido"});
-    try{
-      const state = await operationsConfig.setGroup(req.params.group, req.body?.agents, "inspector-admin");
-      return res.json({ok:true,state});
-    }catch(error){ return res.status(400).json({error:error.message}); }
-  });
-
-
-  router.post("/inspector/api/control/agents", express.json(), async (req,res)=>{
-    if(!inspectorAdminAuthorized(req)) return res.status(401).json({error:"Token administrador inválido"});
-    try{
-      const state = await operationsConfig.addMasterAgent({id:req.body?.id,name:req.body?.name},"inspector-admin");
-      return res.json({ok:true,state});
-    }catch(error){ return res.status(400).json({error:error.message}); }
-  });
-
-  router.post("/inspector/api/control/agents/remove", express.json(), async (req,res)=>{
-    if(!inspectorAdminAuthorized(req)) return res.status(401).json({error:"Token administrador inválido"});
-    try{
-      const state = await operationsConfig.removeAgentFromGroup(
-        req.body?.group,
-        req.body?.agentId,
-        "inspector-admin"
-      );
-      return res.json({ok:true,state});
-    }catch(error){ return res.status(400).json({error:error.message}); }
-  });
-
-  router.delete("/inspector/api/control/agents/:id", async (req,res)=>{
-    if(!inspectorAdminAuthorized(req)) return res.status(401).json({error:"Token administrador inválido"});
-    try{
-      const state = await operationsConfig.deleteMasterAgent(req.params.id,"inspector-admin");
-      return res.json({ok:true,state});
-    }catch(error){ return res.status(400).json({error:error.message}); }
-  });
-
-  router.post("/inspector/api/control/agents/move", express.json(), async (req,res)=>{
-    if(!inspectorAdminAuthorized(req)) return res.status(401).json({error:"Token administrador inválido"});
-    try{
-      const state = await operationsConfig.moveAgent({
-        sourceGroup:req.body?.sourceGroup,
-        targetGroup:req.body?.targetGroup,
-        agentId:req.body?.agentId
-      },"inspector-admin");
-      return res.json({ok:true,state});
-    }catch(error){ return res.status(400).json({error:error.message}); }
-  });
-
-  router.post("/inspector/api/control/agents/copy", express.json(), async (req,res)=>{
-    if(!inspectorAdminAuthorized(req)) return res.status(401).json({error:"Token administrador inválido"});
-    try{
-      const state = await operationsConfig.copyAgent({
-        targetGroup:req.body?.targetGroup,
-        agentId:req.body?.agentId
-      },"inspector-admin");
-      return res.json({ok:true,state});
-    }catch(error){ return res.status(400).json({error:error.message}); }
-  });
-
-  router.put("/inspector/api/control/exceptions/:date", express.json(), async (req,res)=>{
-    if(!inspectorAdminAuthorized(req)) return res.status(401).json({error:"Token administrador inválido"});
-    try{
-      const state = await operationsConfig.setException(req.params.date, req.body?.agents, "inspector-admin");
-      return res.json({ok:true,state});
-    }catch(error){ return res.status(400).json({error:error.message}); }
-  });
-
-  router.delete("/inspector/api/control/exceptions/:date", async (req,res)=>{
-    if(!inspectorAdminAuthorized(req)) return res.status(401).json({error:"Token administrador inválido"});
-    try{
-      const state = await operationsConfig.deleteException(req.params.date, "inspector-admin");
-      return res.json({ok:true,state});
-    }catch(error){ return res.status(400).json({error:error.message}); }
-  });
+  router.use("/panel", createPanelRouter({ config, memories, advisors, chatwoot, authorized: inspectorAdminAuthorized }));
 
   router.get("/", (_req, res) => res.json({
     service: "martcom-ai-sales-intelligence",
@@ -202,13 +110,8 @@ export function createRouter({ config, memories, buffer, inspectorEvents, handof
     status: "ok",
     architecture: "modular",
     memory_file: config.storage.memoryFile,
-    rotation_file: config.storage.rotationFile,
-    handoff_rotation_file: config.storage.handoffRotationFile,
-    intro_agents: config.ai.introAgents,
+    advisors_file: config.storage.advisorsFile,
     auto_handoff: config.handoff.enabled,
-    handoff_sunday_agents: config.handoff.sundayAgents,
-    handoff_saturday_agents: config.handoff.saturdayAgents,
-    handoff_weekday_agents: config.handoff.weekdayAgents,
     message_buffer_ms: config.ai.bufferMs,
     schedule: `${config.ai.startHour}:00-${config.ai.endHour}:00 ${config.ai.timezone}`,
     inbox_id: config.chatwoot.inboxId,

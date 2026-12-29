@@ -1,37 +1,11 @@
+import { dayOfWeek } from "../handoff/handoff-router.js";
 function arr(v){ return Array.isArray(v) ? v : []; }
-function groupAgents(config, group, operationsConfig=null, date=new Date()){
-  if(operationsConfig){
-    const dateKey = new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:config?.ai?.timezone||"America/Mexico_City"}).format(date);
-    return operationsConfig.agentsFor(group, dateKey, {activeOnly:false});
-  }
-  if(group === 'sunday') return arr(config?.handoff?.sundayAgents);
-  if(group === 'saturday') return arr(config?.handoff?.saturdayAgents);
-  return arr(config?.handoff?.weekdayAgents);
-}
 
-export function rotationOverview(config, handoffRotation, operationsConfig=null){
-  const state = typeof handoffRotation?.snapshot === 'function' ? handoffRotation.snapshot() : { groups:{} };
-  return ['weekday','saturday','sunday'].map(group => {
-    const agents = groupAgents(config, group, operationsConfig);
-    const current = state?.groups?.[group] || {};
-    const nextIndex = agents.length ? Math.abs(Number(current.next_index || 0)) % agents.length : null;
-    return {
-      group,
-      agents,
-      nextIndex,
-      nextAgent: nextIndex == null ? null : agents[nextIndex],
-      lastAgentId: current.last_agent_id || null,
-      lastAgentName: current.last_agent_name || null,
-      lastConversationId: current.last_conversation_id || null,
-      lastAssignedAt: current.last_assigned_at || null,
-      lastReservedAgentId: current.last_reserved_agent_id || null,
-      lastReservedAgentName: current.last_reserved_agent_name || null,
-      lastReservedConversationId: current.last_reserved_conversation_id || null,
-      lastReservedAt: current.last_reserved_at || null,
-      totalReservations: Number(current.total_reservations || 0),
-      completedAssignments: Number(current.completed_assignments || 0),
-    };
-  });
+// A quién le toca hoy, en orden.
+export function rotationOverview(advisors, timezone, now=new Date()){
+  const agents = advisors.queueFor(dayOfWeek(now, timezone));
+  const last = agents.filter(a=>a.last_assigned_at).at(-1) || null;
+  return [{ group:'today', agents, nextIndex:agents.length?0:null, nextAgent:agents[0]||null, lastAgentName:last?.name||null, lastAssignedAt:last?.last_assigned_at||null }];
 }
 
 export function handoffMetrics(items=[]){
