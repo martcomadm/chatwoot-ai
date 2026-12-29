@@ -1,21 +1,20 @@
-const KEY = "mia_panel_key";
 const DAYS = [[1, "L", "lunes"], [2, "M", "martes"], [3, "M", "miércoles"], [4, "J", "jueves"], [5, "V", "viernes"], [6, "S", "sábado"], [0, "D", "domingo"]];
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let key = "", data = null, chats = [], filter = "all", selected = null, view = { "#auditoria": "audit", "#estadisticas": "stats", "#desempeno": "team" }[location.hash] || "advisors", saving = Promise.resolve();
-try { key = sessionStorage.getItem(KEY) || ""; } catch {}
+let me = null, data = null, chats = [], filter = "all", selected = null, view = { "#auditoria": "audit", "#estadisticas": "stats", "#desempeno": "team", "#usuarios": "users" }[location.hash] || "advisors", saving = Promise.resolve();
 
 async function api(path, options = {}) {
-  const response = await fetch("/panel/api" + path, { ...options, headers: { "Content-Type": "application/json", "x-inspector-admin-token": key } });
+  const response = await fetch("/panel/api" + path, { ...options, headers: { "Content-Type": "application/json", "x-mia-panel": "1" } });
   const body = await response.json().catch(() => ({}));
-  if (response.status === 401) logout(body.error);
+  if (response.status === 401 && me) leave(body.error);
   if (!response.ok) throw new Error(body.error || "No se pudo conectar. Intenta de nuevo.");
   return body;
 }
-function logout(message = "") {
-  key = "";
-  try { sessionStorage.removeItem(KEY); } catch {}
-  $("app").hidden = true; $("login").hidden = false; $("loginError").textContent = message; $("key").value = ""; $("key").focus();
+// Al salir se recarga la página para que no quede ningún dato a la vista.
+function leave(message = "") {
+  me = null;
+  try { sessionStorage.setItem("mia_aviso", message); } catch {}
+  location.reload();
 }
 let toastTimer;
 function toast(text, bad = false) {
@@ -194,7 +193,7 @@ async function openChat(id, refresh = false) {
 function renderReview() {
   const r = current.revision;
   $("undo").hidden = !r;
-  $("reviewed").textContent = r ? `${r.result === "bien" ? "Marcado bien" : "Marcado con error"} el ${when(Date.parse(r.at))}${r.nuevos ? ". Hay mensajes nuevos." : ""}` : "";
+  $("reviewed").textContent = r ? `${r.result === "bien" ? "Marcado bien" : "Marcado con error"}${r.by ? ` por ${r.by}` : ""} el ${when(Date.parse(r.at))}${r.nuevos ? ". Hay mensajes nuevos." : ""}` : "";
 }
 $("auditDetail").addEventListener("submit", event => event.preventDefault());
 $("auditDetail").addEventListener("click", async event => {
@@ -398,22 +397,123 @@ $("tTeam").addEventListener("click", event => {
   renderPerson();
   $("tPerson").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 });
-$("logout").addEventListener("click", () => { team = null; $("tTeam").innerHTML = $("tPerson").innerHTML = ""; });
 
 async function show(next) {
   view = next;
   document.querySelectorAll("[data-view]").forEach(b => b.dataset.view === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  $("advisors").hidden = view !== "advisors"; $("audit").hidden = view !== "audit"; $("stats").hidden = view !== "stats"; $("team").hidden = view !== "team"; document.body.classList.toggle("wide", view !== "advisors");
-  history.replaceState(null, "", { audit: "#auditoria", stats: "#estadisticas", team: "#desempeno" }[view] || location.pathname);
-  await { audit: loadAudit, stats: loadStats, team: loadTeam, advisors: loadAdvisors }[view]();
+  $("advisors").hidden = view !== "advisors"; $("audit").hidden = view !== "audit"; $("stats").hidden = view !== "stats"; $("team").hidden = view !== "team"; $("users").hidden = view !== "users"; document.body.classList.toggle("wide", !["advisors", "users"].includes(view));
+  history.replaceState(null, "", { audit: "#auditoria", stats: "#estadisticas", team: "#desempeno", users: "#usuarios" }[view] || location.pathname);
+  await { audit: loadAudit, stats: loadStats, team: loadTeam, users: loadUsers, advisors: loadAdvisors }[view]();
 }
 document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => show(b.dataset.view).catch(e => toast(e.message, true))));
-async function enter() {
+async function enter(user) {
+  me = user;
+  document.querySelectorAll("[data-view]").forEach(b => { b.hidden = !me.vistas.includes(b.dataset.view); });
+  $("account").textContent = me.nombre; $("account").disabled = Boolean(me.maestra);
+  $("login").hidden = true;
+  if (me.temporal) { openPassword(true); return; }
+  if (!me.vistas.includes(view)) view = me.vistas[0];
+  $("app").hidden = false;
   await show(view);
-  try { sessionStorage.setItem(KEY, key); } catch {}
-  $("login").hidden = true; $("app").hidden = false;
 }
-$("login").addEventListener("submit", event => { event.preventDefault(); key = $("key").value.trim(); $("loginError").textContent = ""; enter().catch(e => { $("loginError").textContent = e.message; }); });
-$("logout").addEventListener("click", () => logout());
+let master = false;
+$("useMaster").addEventListener("click", () => {
+  master = !master;
+  $("userField").hidden = master; $("user").required = !master; $("key").value = "";
+  $("keyLabel").textContent = master ? "Clave maestra" : "Contraseña";
+  $("useMaster").textContent = master ? "Entrar con mi usuario" : "Entrar con la clave maestra";
+  $(master ? "key" : "user").focus();
+});
+$("login").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("loginError").textContent = "";
+  const button = $("login").querySelector(".primary"); button.disabled = true;
+  try {
+    const { user } = await api("/login", { method: "POST", body: JSON.stringify({ usuario: master ? "" : $("user").value, clave: $("key").value }) });
+    if (!user.temporal) $("key").value = "";
+    await enter(user).catch(e => toast(e.message, true));
+  } catch (e) { $("loginError").textContent = e.message; $("key").select(); }
+  button.disabled = false;
+});
+$("logout").addEventListener("click", async () => { await api("/logout", { method: "POST" }).catch(() => {}); leave(); });
+
+function openPassword(forced = false) {
+  $("passForm").reset(); $("passError").textContent = "";
+  $("passHint").textContent = forced ? "Entraste con una contraseña temporal. Elige una que solo tú conozcas." : "";
+  $("passOld").value = forced ? $("key").value : ""; $("key").value = "";
+  $("passCancel").textContent = forced ? "Salir" : "Cancelar";
+  $("passDialog").showModal();
+  $($("passOld").value ? "passNew" : "passOld").focus();
+}
+$("account").addEventListener("click", () => openPassword());
+$("passCancel").addEventListener("click", () => { if (me?.temporal) $("logout").click(); else $("passDialog").close(); });
+$("passDialog").addEventListener("cancel", event => { if (me?.temporal) event.preventDefault(); });
+$("passForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if ($("passNew").value !== $("passAgain").value) { $("passError").textContent = "Las contraseñas nuevas no son iguales."; return; }
+  try {
+    await api("/me/password", { method: "PUT", body: JSON.stringify({ actual: $("passOld").value, nueva: $("passNew").value }) });
+    const forced = me.temporal;
+    $("passForm").reset(); $("passDialog").close(); toast("Contraseña guardada");
+    if (forced) await enter({ ...me, temporal: false }).catch(e => toast(e.message, true));
+  } catch (error) { $("passError").textContent = error.message; }
+});
+
+/* ---------- Usuarios ---------- */
+const ROLE = { auditor: "Auditor", supervisor: "Supervisor", admin: "Administrador" };
+let people = [];
+async function loadUsers() {
+  people = (await api("/users")).items;
+  $("uNotice").innerHTML = !people.some(u => u.rol === "admin" && u.activo) ? '<p class="notice">Todavía no hay un administrador con usuario propio. Crea el tuyo primero.</p>' : "";
+  $("userList").innerHTML = people.map(u => {
+    const self = u.id === me.id;
+    const info = !u.activo ? "Desactivado" : u.ultimo ? `Última entrada: ${when(Date.parse(u.ultimo))}` : "Todavía no entra";
+    return `<div class="row${u.activo ? "" : " off"}" data-user="${u.id}"><div class="who"><b>${esc(u.nombre)}${self ? " (tú)" : ""}</b><small>${esc(u.usuario)} · ${esc(info)}</small></div>
+      ${self ? `<span class="tag">${ROLE[u.rol]}</span>` : `<select data-role aria-label="Acceso de ${esc(u.nombre)}">${Object.entries(ROLE).map(([id, label]) => `<option value="${id}" ${id === u.rol ? "selected" : ""}>${label}</option>`).join("")}</select>
+      <button type="button" class="restore" data-act="reset">Nueva contraseña</button><button type="button" class="restore" data-act="toggle">${u.activo ? "Desactivar" : "Activar"}</button><button type="button" class="remove" data-act="delete">Eliminar</button>`}</div>`;
+  }).join("") || '<p class="empty">Aún no hay usuarios.</p>';
+}
+function showKey({ user, clave }) {
+  $("newKey").innerHTML = `<div class="keybox"><p><b>Acceso de ${esc(user.nombre)}</b></p><p>Usuario: <code>${esc(user.usuario)}</code></p><p>Contraseña temporal: <code>${esc(clave)}</code></p>
+    <p class="hint">Solo se muestra esta vez. Al entrar, se le pedirá cambiarla.</p><button type="button" class="restore" data-copy>Copiar acceso</button></div>`;
+  $("newKey").querySelector("[data-copy]").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(`Panel de Mía: ${location.origin}/panel\nUsuario: ${user.usuario}\nContraseña temporal: ${clave}`); toast("Copiado"); }
+    catch { toast("No se pudo copiar. Selecciónalo a mano.", true); }
+  });
+  $("newKey").scrollIntoView({ block: "nearest" });
+}
+$("newUser").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    showKey(await api("/users", { method: "POST", body: JSON.stringify({ nombre: $("nName").value, usuario: $("nUser").value, rol: $("nRole").value }) }));
+    $("newUser").reset(); await loadUsers();
+  } catch (error) { toast(error.message, true); }
+});
+$("userList").addEventListener("change", async event => {
+  if (!event.target.matches("[data-role]")) return;
+  const id = event.target.closest("[data-user]").dataset.user;
+  try { await api(`/users/${id}`, { method: "PUT", body: JSON.stringify({ rol: event.target.value }) }); toast("Guardado"); }
+  catch (error) { toast(error.message, true); }
+  await loadUsers().catch(() => {});
+});
+$("userList").addEventListener("click", async event => {
+  const button = event.target.closest("[data-act]");
+  if (!button) return;
+  const user = people.find(u => u.id === button.closest("[data-user]").dataset.user), act = button.dataset.act;
+  if (act === "delete" && !confirm(`¿Eliminar el acceso de ${user.nombre}?\n\nYa no podrá entrar. Sus revisiones se conservan.`)) return;
+  if (act === "reset" && !confirm(`¿Generar una contraseña nueva para ${user.nombre}?\n\nLa actual dejará de funcionar.`)) return;
+  button.disabled = true;
+  try {
+    if (act === "reset") showKey(await api(`/users/${user.id}/reset`, { method: "POST" }));
+    else { await api(`/users/${user.id}`, act === "delete" ? { method: "DELETE" } : { method: "PUT", body: JSON.stringify({ activo: !user.activo }) }); toast("Guardado"); }
+  } catch (error) { toast(error.message, true); }
+  await loadUsers().catch(() => {});
+});
+
 setInterval(() => { if (!$("app").hidden && !document.hidden && view === "audit" && $("from").value && $("to").value >= isoDay(0)) loadAudit().catch(() => {}); }, 30000);
-if (key) enter().catch(() => {});
+(async () => {
+  let notice = "";
+  try { notice = sessionStorage.getItem("mia_aviso") || ""; sessionStorage.removeItem("mia_aviso"); sessionStorage.removeItem("mia_panel_key"); } catch {}
+  try { const { user } = await api("/me"); await enter(user); }
+  catch (error) { if (me) toast(error.message, true); else { $("login").hidden = false; $("loginError").textContent = notice; $("user").focus(); } }
+})();

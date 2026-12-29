@@ -12,6 +12,7 @@ import { ConversationProcessor } from "./core/conversation-processor.js";
 import { MessageBuffer } from "./core/message-buffer.js";
 import { createRouter } from "./routes.js";
 import { InspectorEventStore } from "./inspector/event-store.js";
+import { UserStore } from "./panel/user-store.js";
 import { StatsService } from "./stats/stats-service.js";
 import { AuditService } from "./audit/audit-service.js";
 import { ReviewStore } from "./audit/review-store.js";
@@ -34,6 +35,7 @@ try {
   });
   const audit = new AuditService({ config, chatwoot, memories, inspectorEvents, reviews: new ReviewStore(config.storage.reviewsFile), advisors });
   const stats = new StatsService({ config, chatwoot, memories, audit, filePath: config.storage.statsFile });
+  const users = new UserStore(config.storage.usersFile, { masterKey: config.inspector.adminToken });
   const handoffRouter = new HandoffRouter({ config, store: advisors, chatwoot });
   const ai = new AiServices(openai, { ...config.openai, ...config.ai });
   const processor = new ConversationProcessor({ config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter });
@@ -48,7 +50,7 @@ try {
 
   const app = express();
   app.use(express.json({ limit: "4mb" }));
-  app.use(createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit, stats }));
+  app.use(createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit, stats, users }));
 
   app.listen(config.port, "0.0.0.0", () => {
     console.log(`MARTCOM AI V${CORE_VERSION} escuchando en puerto ${config.port}`);

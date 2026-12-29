@@ -15,11 +15,11 @@ export class ReviewStore {
     }
   }
   get(id) { return this.data[String(id)] || null; }
-  set(id, { result, note, activityAt }) {
+  set(id, { result, note, activityAt, by = null }) {
     if (result === null) delete this.data[String(id)];
     else {
       if (!["bien", "error"].includes(result)) throw new Error("Elige si el chat está bien o tiene un error");
-      this.data[String(id)] = { result, note: String(note || "").trim().slice(0, 2000), at: new Date().toISOString(), activity_at: Number(activityAt) || 0 };
+      this.data[String(id)] = { result, note: String(note || "").trim().slice(0, 2000), at: new Date().toISOString(), by, activity_at: Number(activityAt) || 0 };
     }
     const tmp = `${this.filePath}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), "utf8");

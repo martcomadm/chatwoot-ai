@@ -55,6 +55,7 @@ export function loadConfig() {
       inspectorEventsFile: process.env.INSPECTOR_EVENTS_FILE || "/app/data/inspector-events.json",
       reviewsFile: process.env.AUDIT_REVIEWS_FILE || "/app/data/audit-reviews.json",
       statsFile: process.env.STATS_FILE || "/app/data/service-stats.json",
+      usersFile: process.env.PANEL_USERS_FILE || "/app/data/panel-users.json",
       // Rotación anterior: solo se lee la primera vez para pasar los asesores al panel nuevo.
       handoffConfigFile: process.env.HANDOFF_CONFIG_FILE || "/app/data/handoff-config.json",
     },

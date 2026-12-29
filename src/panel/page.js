@@ -16,12 +16,15 @@ if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?
 <script src="/panel/assets/panel.js?v=${CORE_VERSION}" defer></script>
 </head>
 <body>
-<form id="login" class="login">
+<form id="login" class="login" hidden>
   <h1>Panel de Mía</h1>
-  <label for="key">Clave de administrador</label>
+  <div id="userField"><label for="user">Usuario</label>
+  <input id="user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+  <label for="key" id="keyLabel">Contraseña</label>
   <input id="key" type="password" autocomplete="current-password" required>
   <button type="submit" class="primary">Entrar</button>
   <p id="loginError" class="error" role="alert"></p>
+  <button type="button" id="useMaster" class="linkish">Entrar con la clave maestra</button>
 </form>
 <div id="app" hidden>
   <header>
@@ -31,7 +34,9 @@ if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?
       <button type="button" data-view="audit">Auditoría</button>
       <button type="button" data-view="stats">Estadísticas</button>
       <button type="button" data-view="team">Desempeño</button>
+      <button type="button" data-view="users">Usuarios</button>
     </nav>
+    <button type="button" id="account" class="plain" title="Cambiar mi contraseña"></button>
     <button type="button" id="theme" class="plain"></button>
     <button type="button" id="logout" class="plain">Salir</button>
   </header>
@@ -92,8 +97,33 @@ if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?
       <div id="tTeam"></div>
       <div id="tPerson"></div>
     </section>
+    <section id="users" hidden>
+      <h2 class="first">Usuarios del panel</h2>
+      <p class="hint"><b>Administrador:</b> todo, incluidos los usuarios. <b>Supervisor:</b> asesores, auditoría, estadísticas y desempeño. <b>Auditor:</b> solo auditoría.</p>
+      <div id="uNotice"></div>
+      <form id="newUser" class="settings">
+        <label>Nombre <input id="nName" required maxlength="80" autocomplete="off"></label>
+        <label>Usuario <input id="nUser" required maxlength="60" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+        <label>Acceso <select id="nRole"><option value="auditor">Auditor</option><option value="supervisor">Supervisor</option><option value="admin">Administrador</option></select></label>
+        <button type="submit" class="primary">Crear acceso</button>
+      </form>
+      <div id="newKey" role="status"></div>
+      <div id="userList" class="rows"></div>
+    </section>
   </main>
 </div>
+<dialog id="passDialog">
+  <form id="passForm" class="login">
+    <h1>Cambia tu contraseña</h1>
+    <p id="passHint" class="hint"></p>
+    <label for="passOld">Contraseña actual</label><input id="passOld" type="password" autocomplete="current-password" required>
+    <label for="passNew">Contraseña nueva (mínimo 10 caracteres)</label><input id="passNew" type="password" autocomplete="new-password" minlength="10" required>
+    <label for="passAgain">Repite la contraseña nueva</label><input id="passAgain" type="password" autocomplete="new-password" minlength="10" required>
+    <p id="passError" class="error" role="alert"></p>
+    <button type="submit" class="primary">Guardar contraseña</button>
+    <button type="button" id="passCancel" class="linkish">Cancelar</button>
+  </form>
+</dialog>
 <div id="tip" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 </body>

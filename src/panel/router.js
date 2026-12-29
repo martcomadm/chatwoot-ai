@@ -29,18 +29,69 @@ export function auditRange({ desde, hasta } = {}, timezone, now = Date.now()) {
   return { from: dayStart(from, timezone), until: dayStart(next, timezone) };
 }
 
-export function createPanelRouter({ config, audit, stats, advisors, chatwoot, authorized }) {
+export function createPanelRouter({ config, audit, stats, advisors, chatwoot, users }) {
   const router = express.Router();
   const timezone = config.ai.timezone;
   router.use("/assets", express.static(fileURLToPath(new URL("./public/", import.meta.url)), { fallthrough: false, maxAge: "5m" }));
   router.get("/", (_req, res) => res.type("html").send(panelPage()));
 
+  const COOKIE = "mia_sesion";
+  const tokenOf = req => new RegExp(`(?:^|;\\s*)${COOKIE}=([a-f0-9]{64})(?:;|$)`).exec(req.get("cookie") || "")?.[1] || "";
+  const setCookie = (req, res, token, maxAge) => {
+    const secure = req.secure || (req.get("x-forwarded-proto") || "").split(",")[0].trim() === "https";
+    res.append("Set-Cookie", `${COOKIE}=${token}; Path=/panel; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`);
+  };
+  // El último dato lo agrega el proxy de EasyPanel; los anteriores los puede inventar quien llama.
+  const ipOf = req => (req.get("x-forwarded-for") || "").split(",").at(-1).trim() || req.socket.remoteAddress || "";
+  const send = fn => async (req, res) => {
+    try { res.json(await fn(req, res) ?? { ok: true }); }
+    catch (error) {
+      if (!error.status) console.error("Panel:", error);
+      res.status(error.status || 500).json({ error: error.status ? error.message : "No se pudo guardar. Intenta de nuevo." });
+    }
+  };
+
   router.use("/api", (req, res, next) => {
-    if (!config.inspector.adminToken) return res.status(401).json({ error: "Falta configurar INSPECTOR_ADMIN_TOKEN en el servidor." });
-    if (!authorized(req)) return res.status(401).json({ error: "Clave incorrecta." });
     res.set("Cache-Control", "no-store");
+    // Otra página no puede mandar cambios en nombre de quien tiene la sesión abierta.
+    if (req.method !== "GET" && req.get("x-mia-panel") !== "1") return res.status(403).json({ error: "Solicitud no permitida." });
+    next();
+  }, express.json());
+  router.post("/api/login", send(async (req, res) => {
+    if (!users.users.length && !users.masterKey) throw Object.assign(new Error("Falta configurar INSPECTOR_ADMIN_TOKEN en el servidor."), { status: 401 });
+    const { token, maxAge, user } = await users.login({ usuario: req.body?.usuario, clave: req.body?.clave, ip: ipOf(req) });
+    setCookie(req, res, token, maxAge);
+    return { user };
+  }));
+  router.post("/api/logout", send((req, res) => { users.close(tokenOf(req)); setCookie(req, res, "", 0); }));
+
+  router.use("/api", (req, res, next) => {
+    req.panelUser = users.session(tokenOf(req));
+    if (!req.panelUser) return res.status(401).json({ error: "Tu sesión terminó. Entra de nuevo." });
     next();
   });
+  router.get("/api/me", (req, res) => res.json({ user: req.panelUser, hayUsuarios: users.users.length > 0 }));
+  router.put("/api/me/password", send(async req => {
+    if (req.panelUser.maestra) throw Object.assign(new Error("La clave maestra se cambia en EasyPanel"), { status: 400 });
+    await users.changePassword(req.panelUser.id, req.body || {}, tokenOf(req));
+  }));
+  // Con contraseña temporal solo se puede cambiarla.
+  router.use("/api", (req, res, next) => req.panelUser.temporal ? res.status(403).json({ error: "Primero cambia tu contraseña temporal." }) : next());
+  const need = view => (req, res, next) => req.panelUser.vistas.includes(view) ? next() : res.status(403).json({ error: "Tu acceso no permite ver esto." });
+  router.use("/api/advisors", need("advisors"));
+  router.use("/api/audit", need("audit"));
+  router.use("/api/stats", need("stats"));
+  router.use("/api/performance", need("team"));
+  router.use("/api/users", need("users"));
+
+  router.get("/api/users", (_req, res) => res.json({ items: users.list() }));
+  router.post("/api/users", send(req => users.create(req.body || {})));
+  router.put("/api/users/:id", send(req => ({ user: users.update(req.params.id, { rol: req.body?.rol, activo: req.body?.activo }, req.panelUser.id) })));
+  router.post("/api/users/:id/reset", send(req => {
+    if (req.params.id === req.panelUser.id) throw Object.assign(new Error("Cambia tu contraseña desde tu nombre, arriba a la derecha"), { status: 400 });
+    return users.reset(req.params.id);
+  }));
+  router.delete("/api/users/:id", send(req => { users.remove(req.params.id, req.panelUser.id); }));
 
   router.get("/api/advisors", async (_req, res) => {
     const now = new Date();
@@ -108,7 +159,7 @@ export function createPanelRouter({ config, audit, stats, advisors, chatwoot, au
   });
   router.get("/api/audit/:id(\\d+)", handle(req => audit.detail(Number(req.params.id))));
   router.put("/api/audit/:id(\\d+)/review", express.json(), (req, res) => {
-    try { res.json({ ok: true, revision: audit.reviews.set(req.params.id, { result: req.body?.result ?? null, note: req.body?.note, activityAt: req.body?.activityAt }) }); }
+    try { res.json({ ok: true, revision: audit.reviews.set(req.params.id, { result: req.body?.result ?? null, note: req.body?.note, activityAt: req.body?.activityAt, by: req.panelUser.nombre }) }); }
     catch (error) { res.status(400).json({ error: error.message }); }
   });
   return router;

@@ -1,3 +1,9 @@
+## Core V3.8.0 — Usuarios del panel
+- Acceso con usuario y contraseña: administrador, supervisor y auditor. Los permisos se revisan en el servidor.
+- Contraseña temporal al crear el acceso, sesión de 12 horas y límite de intentos.
+- Las revisiones de auditoría guardan quién las hizo.
+- `INSPECTOR_ADMIN_TOKEN` queda como clave maestra.
+
 ## Core V3.7.0 — Desempeño de asesores
 - `/panel#desempeno`: productividad, comparación con el equipo, fortalezas, áreas de oportunidad y recomendaciones con enlaces a los chats.
 - Con menos de 5 chats no se evalúa al asesor; solo se avisa lo urgente. Las ventas salen de la etiqueta `venta`.
