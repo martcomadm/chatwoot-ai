@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { buildPerformance } from "./performance.js";
 import { buildStats, compact } from "./service-stats.js";
 
 const PARALLEL = 4, WAIT_MS = 6000, RETRY_MS = 60 * 1000, KEEP_MS = 120 * 24 * 60 * 60 * 1000;
@@ -64,7 +65,7 @@ export class StatsService {
     }
   }
 
-  async get(from, until, onlyHours) {
+  async chatsIn(from, until) {
     const { items, truncated } = await this.audit.list(from, until, "asignado");
     const failedLately = id => Date.now() - (this.errors.get(id) || 0) < RETRY_MS;
     const stale = items.filter(row => this.chats[row.id]?.activity !== row.actividad && !failedLately(row.id));
@@ -74,11 +75,20 @@ export class StatsService {
       const memory = this.memories.data?.[String(row.id)];
       return { ...row, kind: memory?.handoff?.kind || null, completo: Boolean(memory) && row.datos_completos, mensajes: this.chats[row.id].m };
     });
-    return {
+    return { chats, estado: {
       settings: this.settings, truncated,
       pendientes: items.filter(row => this.inflight.has(row.id)).length,
       sin_leer: items.filter(row => failedLately(row.id)).length,
-      ...buildStats(chats, { settings: this.settings, onlyHours, timezone: this.config.ai.timezone }),
-    };
+    } };
+  }
+
+  async get(from, until, onlyHours) {
+    const { chats, estado } = await this.chatsIn(from, until);
+    return { ...estado, ...buildStats(chats, { settings: this.settings, onlyHours, timezone: this.config.ai.timezone }) };
+  }
+
+  async performance(from, until, onlyHours) {
+    const { chats, estado } = await this.chatsIn(from, until);
+    return { ...estado, ...buildPerformance(chats, { settings: this.settings, onlyHours, timezone: this.config.ai.timezone }) };
   }
 }

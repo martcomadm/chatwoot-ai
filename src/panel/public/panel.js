@@ -2,7 +2,7 @@ const KEY = "mia_panel_key";
 const DAYS = [[1, "L", "lunes"], [2, "M", "martes"], [3, "M", "miércoles"], [4, "J", "jueves"], [5, "V", "viernes"], [6, "S", "sábado"], [0, "D", "domingo"]];
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let key = "", data = null, chats = [], filter = "all", selected = null, view = { "#auditoria": "audit", "#estadisticas": "stats" }[location.hash] || "advisors", saving = Promise.resolve();
+let key = "", data = null, chats = [], filter = "all", selected = null, view = { "#auditoria": "audit", "#estadisticas": "stats", "#desempeno": "team" }[location.hash] || "advisors", saving = Promise.resolve();
 try { key = sessionStorage.getItem(KEY) || ""; } catch {}
 
 async function api(path, options = {}) {
@@ -256,10 +256,11 @@ function columns(items) {
   const max = Math.max(...items.map(i => i.n), 1);
   return `<div class="scroll"><div class="cols">${items.map(i => `<div class="col" data-tip="${esc(i.tip)}"><b>${i.n || ""}</b><i style="height:${i.n / max * 130}px"></i><span>${esc(i.label)}</span></div>`).join("")}</div></div>`;
 }
+const readingNotes = s => [s.pendientes && `Leyendo ${chatsText(s.pendientes)} de Chatwoot. Los números se completan solos.`, s.sin_leer && `No se pudieron leer ${chatsText(s.sin_leer)}. Se intenta de nuevo en un minuto.`, s.truncated && "El periodo tiene demasiados chats o es muy antiguo; pueden faltar algunos."].filter(Boolean).map(t => `<p class="notice">${esc(t)}</p>`).join("");
 function renderStats(s) {
   const c = s.settings, minutes = `${c.target} min`;
   $("sSettings").querySelector("summary").textContent = `Horario de atención: ${hourText(c.from)} a ${hourText(c.to)} · Meta del asesor: ${minutes}`;
-  $("sNotice").innerHTML = [s.pendientes && `Leyendo ${chatsText(s.pendientes)} de Chatwoot. Los números se completan solos.`, s.sin_leer && `No se pudieron leer ${chatsText(s.sin_leer)}. Se intenta de nuevo en un minuto.`, s.truncated && "El periodo tiene demasiados chats o es muy antiguo; pueden faltar algunos."].filter(Boolean).map(t => `<p class="notice">${esc(t)}</p>`).join("");
+  $("sNotice").innerHTML = readingNotes(s);
   if (!s.asignados && !s.con_mia) { $("sBody").innerHTML = `<p class="empty">${s.pendientes ? "Calculando…" : "Mía no ha asignado chats en este periodo."}</p>`; return; }
   const advisorRows = s.asesores.map(a => `<tr><th scope="row">${esc(a.nombre)}</th><td>${a.asignados}</td><td class="${a.sin_contestar ? "warn" : ""}">${a.sin_contestar}</td><td>${esc(span(a.primera.mediana))}</td><td>${esc(span(a.primera.p90))}</td><td>${esc(share(a.cumplen, a.medibles))}</td><td>${esc(span(a.siguientes.mediana))}</td><td>${a.cerrados}</td></tr>`).join("");
   const dayLabel = f => new Date(f + "T12:00:00Z").toLocaleDateString("es-MX", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -306,14 +307,18 @@ async function loadStats() {
   statsTimer = setTimeout(() => { if (view === "stats" && !$("app").hidden && !document.hidden) loadStats().catch(() => {}); }, s.pendientes ? 3000 : 60000);
 }
 const reloadStats = () => loadStats().catch(e => toast(e.message, true));
-$("sPeriod").addEventListener("change", () => { if ($("sPeriod").value === "custom") $("sFrom").focus(); else reloadStats(); });
-$("sMode").addEventListener("change", reloadStats);
-for (const id of ["sFrom", "sTo"]) $(id).addEventListener("change", () => {
-  $("sPeriod").value = "custom";
-  if (!$("sFrom").value || !$("sTo").value) return;
-  if ($("sFrom").value > $("sTo").value) $(id === "sFrom" ? "sTo" : "sFrom").value = $(id).value;
-  reloadStats();
-});
+function dateFilters(prefix, reload) {
+  const [period, from, to] = ["Period", "From", "To"].map(name => $(prefix + name));
+  period.addEventListener("change", () => { if (period.value === "custom") from.focus(); else reload(); });
+  $(prefix + "Mode").addEventListener("change", reload);
+  for (const input of [from, to]) input.addEventListener("change", () => {
+    period.value = "custom";
+    if (!from.value || !to.value) return;
+    if (from.value > to.value) (input === from ? to : from).value = input.value;
+    reload();
+  });
+}
+dateFilters("s", reloadStats);
 $("settingsForm").addEventListener("submit", async event => {
   event.preventDefault();
   const days = [...$("setDays").querySelectorAll("input:checked")].map(i => Number(i.value));
@@ -321,21 +326,86 @@ $("settingsForm").addEventListener("submit", async event => {
   catch (error) { toast(error.message, true); }
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && view === "stats" && !$("app").hidden) reloadStats(); });
-$("sBody").addEventListener("pointermove", event => {
+for (const id of ["sBody", "tPerson"]) {
+$(id).addEventListener("pointermove", event => {
   const mark = event.target.closest("[data-tip]"), tip = $("tip");
   tip.hidden = !mark;
   if (!mark) return;
   tip.textContent = mark.dataset.tip;
   tip.style.left = `${Math.min(event.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${Math.max(8, event.clientY - tip.offsetHeight - 10)}px`;
 });
-$("sBody").addEventListener("pointerleave", () => { $("tip").hidden = true; });
+$(id).addEventListener("pointerleave", () => { $("tip").hidden = true; });
+}
+
+/* ---------- Desempeño ---------- */
+let team = null, person = null, teamSeq = 0, teamTimer = null;
+const rate = value => value === null ? "Sin datos" : `${Math.round(value * 100)}%`;
+const clockText = m => { const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, "0")} ${h < 12 ? "a.m." : "p.m."}`; };
+function renderTeam() {
+  $("tNotice").innerHTML = readingNotes(team);
+  if (!team.asesores.length) { $("tTeam").innerHTML = `<p class="empty">${team.pendientes ? "Calculando…" : "Mía no ha asignado chats en este periodo."}</p>`; $("tPerson").innerHTML = ""; return; }
+  if (!team.asesores.some(a => a.id === person)) person = team.asesores[0].id;
+  const e = team.equipo;
+  const row = a => `<tr class="pick" aria-selected="${a.id === person}"><th scope="row"><button type="button" data-person="${a.id}">${esc(a.nombre)}</button></th><td>${a.asignados}</td><td>${esc(a.chats_dia ?? "Sin datos")}</td><td>${rate(a.cumple)}</td><td>${esc(span(a.primera))}</td><td class="${a.sin_contestar + a.esperando ? "warn" : ""}">${a.sin_contestar + a.esperando}</td><td>${a.sin_seguimiento}</td><td>${a.ventas}</td><td>${a.areas.length}</td></tr>`;
+  $("tTeam").innerHTML = `${team.general.length ? box("Recomendaciones para el equipo", "", `<ul class="points">${team.general.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`) : ""}
+    ${box("Comparación del equipo", "Elige a un asesor para ver su detalle.", `<div class="scroll"><table><thead><tr><th>Asesor</th><th>Asignados</th><th>Chats por día</th><th>Cumple meta</th><th>Primera respuesta</th><th>Esperando</th><th>Sin seguimiento</th><th>Ventas</th><th>Por mejorar</th></tr></thead><tbody>${team.asesores.map(row).join("")}</tbody>
+    <tfoot><tr><th scope="row">Equipo</th><td>${e.asignados}</td><td></td><td>${rate(e.cumple)}</td><td>${esc(span(e.primera))}</td><td>${e.esperando}</td><td>${e.sin_seguimiento}</td><td>${e.ventas}</td><td></td></tr></tfoot></table></div>`)}`;
+  renderPerson();
+}
+function renderPerson() {
+  const a = team.asesores.find(x => x.id === person), e = team.equipo;
+  const versus = value => team.asesores.length > 1 ? `Equipo: ${value}` : "";
+  const chatLinks = list => list.length ? `<ul class="links">${list.slice(0, 8).map(c => `<li><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.nombre || `Chat ${c.id}`)}</a>${c.nota ? ` <small>${esc(c.nota)}</small>` : ""}</li>`).join("")}</ul>${list.length > 8 ? `<small>Y ${list.length - 8} más.</small>` : ""}` : "";
+  const dayLabel = f => new Date(f + "T12:00:00Z").toLocaleDateString("es-MX", { day: "numeric", month: "short", timeZone: "UTC" });
+  $("tPerson").innerHTML = `<h2 class="person">${esc(a.nombre)}</h2>
+    ${a.suficientes ? "" : `<p class="notice">Tiene muy pocos chats en este periodo para evaluar su desempeño. Solo se muestra lo urgente.</p>`}
+    <div class="tiles">
+      ${tile("Cumple la meta", rate(a.cumple), `${a.cumplen} de ${chatsText(a.medibles)}. ${versus(rate(e.cumple))}`)}
+      ${tile("Primera respuesta", span(a.primera), versus(span(e.primera)))}
+      ${tile("Siguientes respuestas", span(a.siguientes), versus(span(e.siguientes)))}
+      ${tile("Chats atendidos por día", a.chats_dia ?? "Sin datos", `${a.mensajes} mensajes en ${a.dias_activos} ${a.dias_activos === 1 ? "día" : "días"} con actividad`)}
+      ${tile("Ventas", a.ventas, e.ventas ? `${rate(a.conversion)} de sus chats. ${versus(rate(e.conversion))}` : "Según la etiqueta venta de Chatwoot")}
+      ${tile("Horario en que escribe", a.inicio === null ? "Sin datos" : `${clockText(a.inicio)} a ${clockText(a.fin)}`, "Primer y último mensaje de un día usual")}
+      ${tile("Chats cerrados", a.cerrados, `de ${a.asignados} asignados${a.reasignados ? `; ${a.reasignados} pasaron a otra persona` : ""}`)}
+      ${tile("Auditoría", a.revisados_bien + a.revisados_error ? `${a.revisados_bien} de ${a.revisados_bien + a.revisados_error} bien` : "Sin revisar", "Chats revisados en este periodo")}
+    </div>
+    <div class="cards">
+      ${box("Áreas de oportunidad y qué hacer", "", a.areas.length ? a.areas.map(x => `<div class="area${x.urgente ? " urgent" : ""}"><h3>${x.urgente ? '<span class="tag bad">Urgente</span> ' : ""}${esc(x.titulo)}</h3>${x.detalle ? `<p>${esc(x.detalle)}</p>` : ""}<p><b>Recomendación:</b> ${esc(x.accion)}</p>${chatLinks(x.chats)}</div>`).join("") : `<p>${a.suficientes ? "No se detectó nada por corregir en este periodo." : "Nada urgente por ahora."}</p>`)}
+      <div class="stack">${box("Fortalezas", "", a.fortalezas.length ? `<ul class="points">${a.fortalezas.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p>${a.suficientes ? "Ninguna destaca todavía con los datos de este periodo." : "Faltan chats para saberlo."}</p>`)}
+      ${a.dias.length ? box("Chats atendidos cada día", "", columns(a.dias.map(d => ({ label: dayLabel(d.fecha), n: d.chats, tip: `${dayLabel(d.fecha)}: ${chatsText(d.chats)}, ${d.mensajes} mensajes` })))) : ""}</div>
+    </div>`;
+}
+async function loadTeam() {
+  const seq = ++teamSeq;
+  clearTimeout(teamTimer);
+  syncDates($("tPeriod").value, $("tFrom"), $("tTo"));
+  $("tUpdated").textContent = "Calculando…";
+  let result;
+  try { result = await api(`/performance?${new URLSearchParams({ desde: $("tFrom").value, hasta: $("tTo").value, horario: $("tMode").value })}`); }
+  catch (error) { if (seq === teamSeq) $("tUpdated").textContent = "No se actualizó"; throw error; }
+  if (seq !== teamSeq) return;
+  team = result;
+  $("tUpdated").textContent = `Meta: ${team.settings.target} min. Actualizado ${new Date().toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}`;
+  renderTeam();
+  if (team.pendientes) teamTimer = setTimeout(() => { if (view === "team" && !$("app").hidden) loadTeam().catch(() => {}); }, 3000);
+}
+dateFilters("t", () => loadTeam().catch(e => toast(e.message, true)));
+$("tTeam").addEventListener("click", event => {
+  const target = event.target.closest("tr.pick")?.querySelector("[data-person]");
+  if (!target) return;
+  person = Number(target.dataset.person);
+  $("tTeam").querySelectorAll("tr.pick").forEach(tr => tr.setAttribute("aria-selected", String(tr.contains(target))));
+  renderPerson();
+  $("tPerson").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
+$("logout").addEventListener("click", () => { team = null; $("tTeam").innerHTML = $("tPerson").innerHTML = ""; });
 
 async function show(next) {
   view = next;
   document.querySelectorAll("[data-view]").forEach(b => b.dataset.view === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  $("advisors").hidden = view !== "advisors"; $("audit").hidden = view !== "audit"; $("stats").hidden = view !== "stats"; document.body.classList.toggle("wide", view !== "advisors");
-  history.replaceState(null, "", { audit: "#auditoria", stats: "#estadisticas" }[view] || location.pathname);
-  await { audit: loadAudit, stats: loadStats, advisors: loadAdvisors }[view]();
+  $("advisors").hidden = view !== "advisors"; $("audit").hidden = view !== "audit"; $("stats").hidden = view !== "stats"; $("team").hidden = view !== "team"; document.body.classList.toggle("wide", view !== "advisors");
+  history.replaceState(null, "", { audit: "#auditoria", stats: "#estadisticas", team: "#desempeno" }[view] || location.pathname);
+  await { audit: loadAudit, stats: loadStats, team: loadTeam, advisors: loadAdvisors }[view]();
 }
 document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => show(b.dataset.view).catch(e => toast(e.message, true))));
 async function enter() {

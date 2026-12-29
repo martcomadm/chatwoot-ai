@@ -30,6 +30,7 @@ if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?
       <button type="button" data-view="advisors" aria-current="page">Asesores</button>
       <button type="button" data-view="audit">Auditoría</button>
       <button type="button" data-view="stats">Estadísticas</button>
+      <button type="button" data-view="team">Desempeño</button>
     </nav>
     <button type="button" id="theme" class="plain"></button>
     <button type="button" id="logout" class="plain">Salir</button>
@@ -78,6 +79,18 @@ if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?
       </details>
       <div id="sNotice"></div>
       <div id="sBody"></div>
+    </section>
+    <section id="team" hidden>
+      <div class="filters">
+        <select id="tPeriod" aria-label="Periodo"><option value="today">Hoy</option><option value="yesterday">Ayer</option><option value="7" selected>Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="custom">Elegir fechas</option></select>
+        <label class="date">Desde <input id="tFrom" type="date"></label>
+        <label class="date">Hasta <input id="tTo" type="date"></label>
+        <select id="tMode" aria-label="Cómo se cuenta el tiempo"><option value="1">Solo horario de atención</option><option value="0">Tiempo real completo</option></select>
+        <small id="tUpdated"></small>
+      </div>
+      <div id="tNotice"></div>
+      <div id="tTeam"></div>
+      <div id="tPerson"></div>
     </section>
   </main>
 </div>

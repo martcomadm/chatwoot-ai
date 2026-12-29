@@ -1,3 +1,7 @@
+## Core V3.7.0 — Desempeño de asesores
+- `/panel#desempeno`: productividad, comparación con el equipo, fortalezas, áreas de oportunidad y recomendaciones con enlaces a los chats.
+- Con menos de 5 chats no se evalúa al asesor; solo se avisa lo urgente. Las ventas salen de la etiqueta `venta`.
+
 ## Core V3.6.1 — Modo oscuro en el panel
 - Sigue el modo del equipo y se puede cambiar con un botón; se recuerda en cada navegador.
 

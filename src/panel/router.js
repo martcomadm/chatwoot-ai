@@ -98,6 +98,10 @@ export function createPanelRouter({ config, audit, stats, advisors, chatwoot, au
     const { from, until } = auditRange(req.query, timezone);
     return stats.get(from, until, req.query.horario === "1");
   }));
+  router.get("/api/performance", handle(req => {
+    const { from, until } = auditRange(req.query, timezone);
+    return stats.performance(from, until, req.query.horario !== "0");
+  }));
   router.put("/api/stats/settings", express.json(), (req, res) => {
     try { res.json({ ok: true, settings: stats.setSettings(req.body) }); }
     catch (error) { res.status(400).json({ error: error.message }); }
