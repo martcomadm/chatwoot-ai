@@ -1,3 +1,8 @@
+## Core V3.9.0 — Panel más fácil de usar
+- Página de Inicio con lo que hay que atender, menú lateral con iconos y barra inferior en celular.
+- Periodos con botones, asesores con iniciales, textos más sencillos y botón "Siguiente por revisar" en Auditoría.
+- Letra Nunito incluida en el proyecto (licencia OFL).
+
 ## Core V3.8.1 — Recomendaciones del equipo en Estadísticas
 - Tiempos, horas fuertes, seguimiento, datos completos y demanda, con el dato que respalda cada recomendación.
 

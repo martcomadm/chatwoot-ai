@@ -49,7 +49,7 @@ export function teamAdvice(stats, performance, settings) {
   if (stats.mensajes_cliente >= MIN_MESSAGES) {
     const peak = peakHours(stats.calor);
     if (peak.n / stats.mensajes_cliente >= 0.3) add(`La hora fuerte es de ${hourText(peak.from)} a ${hourText(peak.to)}`, `Ahí llega ${percent(peak.n, stats.mensajes_cliente)} de los mensajes de clientes.`, "Evitar juntas y comidas de todo el equipo en ese horario.");
-    if (stats.fuera_horario / stats.mensajes_cliente >= 0.2) add(`${percent(stats.fuera_horario, stats.mensajes_cliente)} de los mensajes llega fuera de horario`, `El horario de atención es de ${hourText(settings.from)} a ${hourText(settings.to)}.`, "Dejar un asesor de guardia o empezar el día contestando lo que llegó en la noche.");
+    if (stats.fuera_horario / stats.mensajes_cliente >= 0.2) add(`${percent(stats.fuera_horario, stats.mensajes_cliente)} de los mensajes llega fuera de horario`, `El horario de atención es de ${hourText(settings.from)} a ${hourText(settings.to).replace(/\.$/, "")}.`, "Dejar un asesor de guardia o empezar el día contestando lo que llegó en la noche.");
   }
   if (stats.mia.n >= 20 && stats.mia.mediana > 60000) add("Mía está tardando en contestar", `Su tiempo usual es ${spanText(stats.mia.mediana)}.`, "Revisar el servicio en EasyPanel y el saldo de OpenAI.");
   return { suficientes: stats.asignados >= MIN_TEAM_CHATS, items: items.sort((a, b) => Number(b.urgente) - Number(a.urgente)) };
