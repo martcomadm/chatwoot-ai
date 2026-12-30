@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { AdvisorStore, AdvisorWatch, HandoffRouter } from "../src/handoff/index.js";
+import { AdvisorStore, AdvisorWatch, HandoffRouter, ParticipantCleaner } from "../src/handoff/index.js";
 import { buildStats } from "../src/stats/service-stats.js";
 import { buildPerformance } from "../src/stats/performance.js";
 
@@ -18,7 +18,7 @@ async function setup({ names = ["Ana", "Beto", "Caro"], settings = {} } = {}) {
     async assignConversation(_id, agent) { if (state.reject.has(agent)) throw new Error("404"); state.assignee = agent; return { id: agent }; },
     async sendMessage(_id, text, priv) { state.notes.push([text, priv]); }, async setParticipants(_id, ids) { state.participants = ids; },
   };
-  const router = new HandoffRouter({ config, store, chatwoot });
+  const router = new HandoffRouter({ config, store, chatwoot, participants: new ParticipantCleaner({ chatwoot, delays: [] }) });
   const processor = { exclusive: (_id, fn) => fn(), async record() {}, attempt: (_id, _label, fn) => fn() };
   const values = { from: 0, to: 24, days: DAYS, target: 5, rotar: true, ...settings };
   const watch = new AdvisorWatch({ config, store, router, chatwoot, processor, memories: { async merge() {} }, audit: { async messages() { return { messages: state.messages }; } }, settings: () => values });
@@ -28,7 +28,7 @@ async function setup({ names = ["Ana", "Beto", "Caro"], settings = {} } = {}) {
 
 test("a los 5 minutos sin respuesta pasa al siguiente y quita participantes", async () => {
   const s = await setup(); await s.run(4); assert.equal(s.state.assignee, 1); assert.equal(s.state.reads, 0);
-  await s.run(5); assert.equal(s.state.assignee, 2); assert.deepEqual(s.state.participants, [2]); assert.match(s.state.notes[0][0], /Ana no contestó en 5 min.*Beto/); assert.equal(s.state.notes[0][1], true);
+  await s.run(5); assert.equal(s.state.assignee, 2); assert.deepEqual(s.state.participants, []); assert.match(s.state.notes[0][0], /Ana no contestó en 5 min.*Beto/); assert.equal(s.state.notes[0][1], true);
   assert.deepEqual(s.store.assignment(1).turnos.map(t => t.nombre), ["Ana"]);
 });
 test("si el asesor ya contestó, no se mueve", async () => {
@@ -39,7 +39,7 @@ test("mensajes de Mía, del cliente y notas internas no cuentan como respuesta",
   s.state.messages = [{ message_type: 1, created_at, sender: { id: 12 } }, { message_type: 0, created_at }, { message_type: 1, private: true, created_at, sender: { id: 1 } }]; await s.run(6); assert.equal(s.state.assignee, 2);
 });
 test("respeta chats cerrados, pospuestos o movidos a mano", async () => {
-  for (const change of [{ status: "resolved" }, { status: "snoozed" }, { assignee: 40 }, { assignee: null }]) { const s = await setup(); Object.assign(s.state, change); await s.run(6); assert.equal(s.state.participants, null); assert.deepEqual(s.store.watched(), []); }
+  for (const change of [{ status: "resolved" }, { status: "snoozed" }, { assignee: 40 }, { assignee: null }]) { const s = await setup(); Object.assign(s.state, change, { participants: null }); await s.run(6); assert.equal(s.state.participants, null); assert.deepEqual(s.store.watched(), []); }
 });
 test("da una sola vuelta y avisa una vez", async () => {
   const s = await setup({ names: ["Ana", "Beto"] }); await s.run(5); await s.run(6); await s.run(12); await s.run(30);

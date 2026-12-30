@@ -88,7 +88,7 @@ export function needText(memory) {
 }
 
 // Nota interna para el asesor, armada con los datos guardados (sin IA, para que nunca invente).
-export function advisorNote(memory, reason) {
+export function advisorNote(memory, reason, phone = null) {
   const slot = key => memory?.slots?.[`${key}_estado`];
   const missing = "No informado";
   const curp = memory.curp_valor || (memory.curp_recibida ? "La mandó en el chat"
@@ -96,7 +96,13 @@ export function advisorNote(memory, reason) {
       : NOT_AVAILABLE.includes(slot("curp")) ? "No la tiene o no quiso darla" : missing);
   const nss = memory.nss_valor || (memory.nss_recibido ? "Lo mandó en el chat" : slot("nss") || timesAsked(memory, "nss") ? "Se le pidió y no lo tiene" : missing);
   const third = memory.caso_sujeto?.tipo === "tercero" ? `Es para: ${memory.caso_sujeto.relacion || "otra persona"}` : null;
+  // Solo cuando pide llamada o asesor: el número va arriba para que el asesor marque sin buscarlo.
+  const given = memory.telefono_dado && memory.telefono_dado !== phone ? memory.telefono_dado : null;
+  const number = given ? `${given} (lo dio en el chat)${phone ? ` · Su WhatsApp: ${phone}` : ""}` : phone;
+  const call = memory.pide_llamada ? `📞 QUIERE QUE LE LLAMEN: ${number || "no tiene número registrado, pídeselo"}`
+    : memory.handoff?.kind === "pide_asesor" && number ? `📞 Teléfono: ${number}` : null;
   return [
+    call,
     "📋 DATOS DEL CLIENTE",
     `Nombre: ${memory.nombre || missing}`,
     `Edad: ${memory.edad ?? missing}`,

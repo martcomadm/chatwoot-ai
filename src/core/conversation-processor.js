@@ -7,7 +7,8 @@ import { isAudioAttachment } from "../ai/audio.js";
 import { isDocumentAttachment } from "../ai/documents.js";
 import { fallbackDecision } from "./fallback.js";
 import { MIA_INTRO, MIA_NAME, advisorNote, ageFrom, birthDateFromCurp, looksLikeBrokenCurp, missingData, timesAsked } from "./capture.js";
-import { asksForAdvisor, isUpset, reportsPayment } from "./immediate-handoff.js";
+import { contactPhone, phoneInText } from "./phone.js";
+import { asksForAdvisor, asksForCall, isUpset, reportsPayment } from "./immediate-handoff.js";
 import { arrays, hasAttachments, isContact, isIncoming, messagesOf } from "../utils/conversation.js";
 import { stopLabels } from "../chatwoot/labels.js";
 import { classifyIntent } from "../intent/intent-engine.js";
@@ -149,7 +150,7 @@ export class ConversationProcessor {
         handoff: { status: manual ? "manual" : "completed", completed: !manual, kind, reason, agent_id: advisor?.id || null, agent_name: advisor?.name || null, group: result.group || null, assigned_at: result.assigned_at || null, last_error: null, last_attempt_at: attemptedAt, notified: true },
       });
       await this.record(id, manual ? "handoff_assignment_skipped" : "handoff_assignment_completed", { kind, reason, agent: advisor, skipped: result.skipped || [] });
-      await this.attempt(id, "nota para el asesor", () => this.chatwoot.sendMessage(id, advisorNote(memory, reason), true));
+      await this.attempt(id, "nota para el asesor", () => this.chatwoot.sendMessage(id, advisorNote({ ...memory, handoff: { kind } }, reason, contactPhone(conversation)), true));
       await this.attempt(id, "aviso al cliente", () => this.say(id, memory, goodbye(kind, memory, advisor?.name)));
       await this.labels.mergeSafe(id, [this.config.ai.validationLabel, ...(kind === "proveedor" ? ["proveedor"] : [])], [], conversation);
       console.log(JSON.stringify({ event: "handoff", version: CORE_VERSION, conversationId: id, kind, advisor: advisor?.id || null }));
@@ -319,6 +320,7 @@ export class ConversationProcessor {
     if (["completed", "manual", "external"].includes(memory.handoff.status)) {
       memory.handoff = { ...memory.handoff, status: null, completed: false, notified: false };
       memory.experiencia = { frustration_score: 0, frustration_events: [] };
+      memory.pide_llamada = false; memory.telefono_dado = null;
       memory.judgment = { ...memory.judgment, price_requests: 0 };
       memory.intent = { ...memory.intent, id: null, confidence: 0 };
     }
@@ -374,6 +376,8 @@ export class ConversationProcessor {
     memory.intent = intent;
     memory.contradicciones = reliability.contradictions;
     this.applyDocuments(memory, media.documentos);
+    memory.pide_llamada = Boolean(memoryWithIntent.pide_llamada) || asksForCall(combinedText);
+    memory.telefono_dado = (memory.pide_llamada && phoneInText(combinedText)) || memoryWithIntent.telefono_dado || null;
 
     const lastAsked = memoryWithIntent.ultima_pregunta;
     const slotState = memory.slots?.[`${lastAsked}_estado`];
@@ -493,7 +497,7 @@ export class ConversationProcessor {
   immediateReason({ memory, media, combinedText, judgment, orchestration, patience }) {
     if (media.documentos.some(doc => doc.tipo === "comprobante_pago") || reportsPayment(combinedText)) return { kind: "pago", reason: "El cliente reportó un pago o mandó un comprobante." };
     if (isUpset(combinedText) || patience.pressure || memory.intent?.id === "QUEJA" || Number(memory.experiencia?.frustration_score || 0) >= 2) return { kind: "molestia", reason: "El cliente está molesto o tiene una queja." };
-    if (judgment.humanPreference || asksForAdvisor(combinedText)) return { kind: "pide_asesor", reason: "El cliente pidió que lo atienda un asesor." };
+    if (judgment.humanPreference || asksForAdvisor(combinedText)) return { kind: "pide_asesor", reason: memory.pide_llamada ? "El cliente pidió que le llamen." : "El cliente pidió que lo atienda un asesor." };
     if (orchestration.shouldHandoffB2B || memory.intent?.id === "PROVEEDOR") return { kind: "proveedor", reason: "Quiere vender afiliaciones o ser proveedor." };
     if (judgment.shouldHandoff) return { kind: "pide_asesor", reason: judgment.handoffReason };
     if (memory.archivos_fallidos >= 2) return { kind: "otro", reason: "El cliente manda audios que no se pudieron escuchar." };

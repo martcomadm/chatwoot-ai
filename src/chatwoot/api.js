@@ -28,7 +28,7 @@ export class ChatwootApi {
     return this.request(`/api/v1/accounts/${this.config.accountId}/conversations/${id}/messages${before ? `?before=${Number(before)}` : ""}`);
   }
   listAgents() { return this.request(`/api/v1/accounts/${this.config.accountId}/agents`); }
-  // Deja solo a estas personas como participantes.
+  // Deja solo a estas personas como participantes; con [] los quita a todos.
   setParticipants(id, userIds) {
     return this.request(`/api/v1/accounts/${this.config.accountId}/conversations/${id}/participants`, { method: "PATCH", body: JSON.stringify({ user_ids: userIds }) });
   }

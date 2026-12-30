@@ -8,9 +8,10 @@ import { buildDiagnostics } from "./inspector/diagnostics-service.js";
 import { conversationProgress, handoffMetrics, rotationOverview, slotStates } from "./inspector/operations-service.js";
 import { conversationIdOf, inboxIdOf, isContact, isIncoming, messageOf, messagesOf } from "./utils/conversation.js";
 import { createPanelRouter } from "./panel/router.js";
+import { assigneeChanged } from "./handoff/participants.js";
 import { buildAnalytics } from "./inspector/analytics-service.js";
 
-export function createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit, stats, users, presence, presenceLog }) {
+export function createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit, stats, users, presence, presenceLog, participants }) {
   const router = express.Router();
   const inspectorPublicPath = fileURLToPath(new URL("./inspector/public/", import.meta.url));
   router.use("/inspector/assets", express.static(inspectorPublicPath, {
@@ -152,6 +153,7 @@ export function createRouter({ config, memories, buffer, inspectorEvents, adviso
       const inbox = Number(conversation?.inbox_id || conversation?.inbox?.id || inboxIdOf(req.body));
       const agent = Number(conversation?.meta?.assignee?.id || conversation?.assignee?.id || req.body?.assignee?.id);
       if (inbox && inbox !== config.chatwoot.inboxId) return;
+      if (inbox && assigneeChanged(req.body)) participants?.later(id);
       if (agent && agent !== config.chatwoot.agentId) return;
       const messages = messagesOf(conversation);
       for (let index = messages.length - 1; index >= 0; index -= 1) {

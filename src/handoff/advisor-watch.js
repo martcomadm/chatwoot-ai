@@ -58,7 +58,6 @@ export class AdvisorWatch {
     await this.memories.merge(id, { handoff: { agent_id: agent.id, agent_name: agent.name, assigned_at: result.assigned_at } });
     await this.processor.record(id, "advisor_rotated", { from: item.agent_name, to: agent.name, minutes });
     await this.processor.attempt(id, "nota de cambio de asesor", () => this.chatwoot.sendMessage(id, `⏱️ ${item.agent_name} no contestó en ${minutes} min. Ahora este chat le toca a ${agent.name}.`, true));
-    await this.processor.attempt(id, "quitar participantes", () => this.chatwoot.setParticipants(id, [agent.id]));
     console.log(JSON.stringify({ event: "advisor_rotated", conversationId: id, from: item.agent_id, to: agent.id }));
   }
 

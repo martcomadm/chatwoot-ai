@@ -16,7 +16,7 @@ import { UserStore } from "./panel/user-store.js";
 import { StatsService } from "./stats/stats-service.js";
 import { AuditService } from "./audit/audit-service.js";
 import { ReviewStore } from "./audit/review-store.js";
-import { AdvisorPresence, AdvisorStore, AdvisorWatch, HandoffRouter, PresenceLog } from "./handoff/index.js";
+import { AdvisorPresence, AdvisorStore, AdvisorWatch, HandoffRouter, ParticipantCleaner, PresenceLog } from "./handoff/index.js";
 
 try {
   const config = loadConfig();
@@ -38,7 +38,8 @@ try {
   const users = new UserStore(config.storage.usersFile, { masterKey: config.inspector.adminToken });
   const presence = new AdvisorPresence({ chatwoot, enabled: () => stats.settings.disponibles });
   const presenceLog = new PresenceLog(config.storage.presenceFile);
-  const handoffRouter = new HandoffRouter({ config, store: advisors, chatwoot, presence });
+  const participants = new ParticipantCleaner({ chatwoot });
+  const handoffRouter = new HandoffRouter({ config, store: advisors, chatwoot, presence, participants });
   const ai = new AiServices(openai, { ...config.openai, ...config.ai });
   const processor = new ConversationProcessor({ config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter, settings: () => stats.settings });
   const watch = new AdvisorWatch({ config, store: advisors, router: handoffRouter, chatwoot, memories, processor, audit, settings: () => stats.settings });
@@ -63,7 +64,7 @@ try {
 
   const app = express();
   app.use(express.json({ limit: "4mb" }));
-  app.use(createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit, stats, users, presence, presenceLog }));
+  app.use(createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit, stats, users, presence, presenceLog, participants }));
 
   app.listen(config.port, "0.0.0.0", () => {
     console.log(`MARTCOM AI V${CORE_VERSION} escuchando en puerto ${config.port}`);

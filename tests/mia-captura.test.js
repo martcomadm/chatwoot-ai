@@ -6,7 +6,8 @@ import path from "node:path";
 import { ConversationProcessor } from "../src/core/conversation-processor.js";
 import { MemoryStore } from "../src/memory/memory-store.js";
 import { ageFrom, birthDateFromCurp } from "../src/core/capture.js";
-import { asksForAdvisor, isUpset, reportsPayment } from "../src/core/immediate-handoff.js";
+import { asksForAdvisor, asksForCall, isUpset, reportsPayment } from "../src/core/immediate-handoff.js";
+import { formatPhone, phoneInText } from "../src/core/phone.js";
 import { cleanDocument, sniffType } from "../src/ai/documents.js";
 
 const CURP = "LOAA900101MDFPNN09";
@@ -15,7 +16,7 @@ function chat({ advisor = { id: 7, name: "Pamela Montiel" }, documents = [], aud
   const state = { public: [], private: [], labels: [], assigned: null, advisor, documents, audio, assignee: 12 };
   let next = 1;
   const config = { chatwoot: { inboxId: 6, agentId: 12 }, ai: { timezone: "America/Mexico_City", startHour: 0, endHour: 24, maxReplyChars: 850, assignedLabel: "asignado", unattendedLabel: "sin_atender", validationLabel: "validacion" } };
-  const conversation = () => ({ inbox_id: 6, status: "open", meta: { assignee: { id: state.assignee } }, messages: [] });
+  const conversation = () => ({ inbox_id: 6, status: "open", meta: { assignee: { id: state.assignee }, sender: state.sender }, messages: [] });
   const processor = new ConversationProcessor({
     config, memories,
     chatwoot: {
@@ -210,4 +211,30 @@ test("si falla la asignación directa, Mía atiende al cliente", async () => {
 });
 test("un chat que ya estaba con Mía no entra al reparto", async () => {
   const c = chat(); await c.send("Hola"); c.state.share = { id: 9, name: "Adjutor", percent: 50, directo: true }; await c.send("quiero servicio médico"); assert.equal(c.state.assigned, null);
+});
+test("si pide llamada, la nota empieza con su número", async () => {
+  const c = chat(); c.state.sender = { phone_number: "+5215512345678" };
+  await c.send("Hola, me pueden llamar por favor"); assert.equal(c.state.assigned, 7);
+  assert.match(c.state.private.at(-1), /^📞 QUIERE QUE LE LLAMEN: \+525512345678\n📋/); assert.match(c.state.private.at(-1), /Motivo: El cliente pidió que le llamen/);
+});
+test("si da otro número para la llamada, salen los dos", async () => {
+  const c = chat(); c.state.sender = { phone_number: "+525512345678" };
+  await c.send("Márquenme al 81 2345 6789"); assert.match(c.state.private.at(-1), /^📞 .*\+528123456789 \(lo dio en el chat\) · Su WhatsApp: \+525512345678\n/);
+});
+test("el número también sale al pedir llamada en un audio, si se quedó pendiente y sin teléfono avisa", async () => {
+  const voz = chat({ audio: "llámeme por favor" }); voz.state.sender = { identifier: "5215512345678@s.whatsapp.net" };
+  await voz.send("", voice); assert.match(voz.state.private.at(-1), /LLAMEN: \+525512345678\n/);
+  const c = chat({ advisor: null }); c.state.sender = { phone_number: "+525512345678" };
+  await c.send("quiero una llamada"); c.state.advisor = { id: 7, name: "Pamela Montiel" };
+  await c.send("al 8123456789"); assert.match(c.state.private.at(-1), /LLAMEN: \+528123456789 /);
+  const sin = chat(); await sin.send("llámenme"); assert.match(sin.state.private.at(-1), /no tiene número registrado/);
+});
+test("pedir asesor muestra el teléfono y los demás casos no", async () => {
+  const c = chat(); c.state.sender = { phone_number: "+525512345678" }; await c.send("quiero un asesor"); assert.match(c.state.private.at(-1), /^📞 Teléfono: \+525512345678\n/);
+  const p = chat(); p.state.sender = { phone_number: "+525512345678" }; await p.send("ya pagué"); assert.ok(!p.state.private.at(-1).includes("📞"));
+});
+test("distingue pedir una llamada", () => {
+  for (const t of ["llámeme", "márqueme por favor", "me puede marcar", "quiero que me llamen", "necesito una llamada", "prefiero hablar por teléfono", "favor de llamar", "¿me marcas?"]) assert.ok(asksForCall(t), t);
+  for (const t of ["no me llamen", "no me marquen por favor", "no quiero que me llamen", "me llamo Ana", "me marca error", "recibí una llamada", "me dijeron por teléfono que sí", "quiero información"]) assert.ok(!asksForCall(t), t);
+  assert.equal(phoneInText("mi nss es 12345678901"), null); assert.equal(phoneInText("tel (55) 1234-5678, gracias"), "+525512345678"); assert.equal(phoneInText("+52 1 55 1234 5678"), "+525512345678"); assert.equal(formatPhone("+13105551234"), "+13105551234");
 });

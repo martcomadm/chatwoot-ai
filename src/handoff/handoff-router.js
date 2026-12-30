@@ -7,11 +7,12 @@ export function dayOfWeek(date, timezone) {
 }
 
 export class HandoffRouter {
-  constructor({ config, store, chatwoot, presence = null }) {
+  constructor({ config, store, chatwoot, presence = null, participants = null }) {
     this.config = config;
     this.store = store;
     this.chatwoot = chatwoot;
     this.presence = presence;
+    this.participants = participants;
   }
 
   available() { return this.presence ? this.presence.available() : null; }
@@ -43,6 +44,7 @@ export class HandoffRouter {
         if (Number.isFinite(responseId) && responseId !== advisor.id) throw new Error(`Chatwoot asignó a otro usuario (${responseId})`);
       },
     });
+    if (result.status === "completed") await this.participants?.assigned(conversationId);
     return { ...result, group: DAY_NAMES[day] };
   }
 }

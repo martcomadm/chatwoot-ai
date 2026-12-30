@@ -1,3 +1,7 @@
+## Core V3.14.0 — Teléfono para llamar y participantes
+- Si el cliente pide que le llamen, la nota para el asesor empieza con su número (el de WhatsApp y, si dio otro en el chat, ese también). También sale cuando pide un asesor.
+- En toda asignación o reasignación se quitan los participantes del chat, también si se asigna a mano o con reglas de Chatwoot (necesita el evento "conversation_updated" en el webhook).
+
 ## Core V3.13.0 — Porcentaje de chats por asesor
 - Un asesor puede recibir un porcentaje fijo de los chats nuevos; el resto se reparte por turno entre los demás. Quien tiene porcentaje no entra al turno ni recibe chats que se le quitan a otros.
 - Opciones: asignar en cuanto llega, sin que Mía escriba (a cualquier hora), y recibir aunque no esté Disponible sin que se le quiten los chats.
