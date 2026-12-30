@@ -2,7 +2,7 @@
 // Solo cuenta el horario de atención y solo mira chats que asignó Mía desde esta versión.
 import { compact, elapsed, localClock } from "../stats/service-stats.js";
 
-const RETRY_MS = 5 * 60 * 1000, MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+const RETRY_MS = 2 * 60 * 1000, MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 
 export class AdvisorWatch {
   constructor({ config, store, router, chatwoot, memories, processor, audit, settings }) {
@@ -48,7 +48,7 @@ export class AdvisorWatch {
       await this.processor.record(id, "advisor_rotation_failed", { from: item.agent_name, reason: result.reason || result.error });
       if (!item.avisado) {
         await this.store.markNotified(id);
-        await this.processor.attempt(id, "nota sin relevo", () => this.chatwoot.sendMessage(id, `⚠️ ${item.agent_name} no ha contestado en ${minutes} min y no hay otro asesor a quien pasarle el chat. Se queda con ${item.agent_name}.`, true));
+        await this.processor.attempt(id, "nota sin relevo", () => this.chatwoot.sendMessage(id, `⚠️ ${item.agent_name} no ha contestado en ${minutes} min y no hay otro asesor disponible. Se queda con ${item.agent_name} hasta que haya alguien más.`, true));
       }
       return;
     }

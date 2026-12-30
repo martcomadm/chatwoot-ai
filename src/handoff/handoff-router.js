@@ -7,10 +7,18 @@ export function dayOfWeek(date, timezone) {
 }
 
 export class HandoffRouter {
-  constructor({ config, store, chatwoot }) {
+  constructor({ config, store, chatwoot, presence = null }) {
     this.config = config;
     this.store = store;
     this.chatwoot = chatwoot;
+    this.presence = presence;
+  }
+
+  available() { return this.presence ? this.presence.available() : null; }
+  // ¿Hay alguien a quien asignarle ahora mismo?
+  async hasAdvisor(date = new Date()) {
+    const available = await this.available();
+    return this.store.queueFor(dayOfWeek(date, this.config.ai.timezone)).some(advisor => !available || available.has(advisor.id));
   }
 
   route(options) { return this.run("assign", options); }
@@ -21,7 +29,7 @@ export class HandoffRouter {
     if (!this.config.handoff.enabled) return { status: "skipped", reason: "auto_handoff_disabled" };
     const day = dayOfWeek(date, this.config.ai.timezone);
     const result = await this.store[method]({
-      conversationId, day,
+      conversationId, day, available: await this.available(),
       assignFn: async advisor => {
         const response = await this.chatwoot.assignConversation(conversationId, advisor.id);
         const responseId = Number(response?.id);

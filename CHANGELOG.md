@@ -1,3 +1,8 @@
+## Core V3.11.0 — Disponibilidad de Chatwoot
+- Solo asigna a asesores que estén Disponibles en Chatwoot (ni Ocupado ni Desconectado). Se puede apagar en Estadísticas.
+- Si nadie está Disponible, el chat espera y se asigna en cuanto alguien lo esté. Si Chatwoot no informa la disponibilidad, asigna como antes.
+- El panel muestra el estado de cada asesor.
+
 ## Core V3.10.0 — Cambio de asesor y chats sin respuesta
 - Si el asesor no contesta un chat nuevo dentro de la meta (Estadísticas), Mía lo pasa al siguiente, quita a los participantes anteriores y deja una nota. Solo cuenta el horario de atención y cada asesor lo recibe una vez.
 - No se mueve si alguien ya contestó, lo cerró o lo reasignó a mano. Los chats asignados antes de esta versión no se tocan.

@@ -29,7 +29,7 @@ export function auditRange({ desde, hasta } = {}, timezone, now = Date.now()) {
   return { from: dayStart(from, timezone), until: dayStart(next, timezone) };
 }
 
-export function createPanelRouter({ config, audit, stats, advisors, chatwoot, users }) {
+export function createPanelRouter({ config, audit, stats, advisors, presence, users }) {
   const router = express.Router();
   const timezone = config.ai.timezone;
   router.use("/assets", express.static(fileURLToPath(new URL("./public/", import.meta.url)), { fallthrough: false, maxAge: "5m" }));
@@ -101,25 +101,23 @@ export function createPanelRouter({ config, audit, stats, advisors, chatwoot, us
     for (const item of advisors.assignmentsSince(new Date(now.getTime() - 26 * 60 * 60 * 1000).toISOString())) {
       if (dayKey(item.at, timezone) === todayKey) counts[item.agent_id] = (counts[item.agent_id] || 0) + 1;
     }
-    let directory = null;
-    try { directory = await chatwoot.listAgents(); }
-    catch (error) { console.warn(`Panel: no se pudo leer la lista de usuarios de Chatwoot: ${error.message}`); }
-
+    const [directory, available] = await Promise.all([presence.directory(), presence.available()]);
     const saved = advisors.list();
     const byId = new Map(saved.map(advisor => [advisor.id, { ...advisor, missing: Array.isArray(directory) }]));
     for (const user of Array.isArray(directory) ? directory : []) {
       const id = Number(user.id);
       if (!id || id === config.chatwoot.agentId) continue;
       const name = user.available_name || user.name || `Agente ${id}`;
-      byId.set(id, { id, active: false, days: [], ...byId.get(id), name, missing: false });
+      byId.set(id, { id, active: false, days: [], ...byId.get(id), name, missing: false, estado: user.availability_status || null });
     }
     const items = [...byId.values()]
-      .map(advisor => ({ id: advisor.id, name: advisor.name, active: advisor.active, days: advisor.days, missing: advisor.missing, hidden: Boolean(advisor.hidden), today: counts[advisor.id] || 0 }))
+      .map(advisor => ({ id: advisor.id, name: advisor.name, active: advisor.active, days: advisor.days, missing: advisor.missing, estado: advisor.estado || null, hidden: Boolean(advisor.hidden), today: counts[advisor.id] || 0 }))
       .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "es"));
     res.json({
       today, todayName: DAY_NAMES[today], enabled: config.handoff.enabled, directoryOk: Array.isArray(directory),
       advisors: items,
-      queue: advisors.queueFor(today).map(advisor => byId.get(advisor.id)?.name || advisor.name),
+      scheduled: advisors.queueFor(today).length, onlyAvailable: Boolean(available),
+      queue: advisors.queueFor(today).filter(advisor => !available || available.has(advisor.id)).map(advisor => byId.get(advisor.id)?.name || advisor.name),
       uncovered: advisors.uncoveredDays().map(day => DAY_NAMES[day]),
     });
   });

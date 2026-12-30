@@ -6,14 +6,14 @@ import path from "node:path";
 import express from "express";
 import { createPanelRouter } from "../src/panel/router.js";
 import { UserStore } from "../src/panel/user-store.js";
-import { AdvisorStore } from "../src/handoff/index.js";
+import { AdvisorPresence, AdvisorStore } from "../src/handoff/index.js";
 
 async function start(t, { adminToken = "clave", listAgents = async () => [{ id: 12, name: "IA" }, { id: 1, name: "Ana Ruiz" }, { id: 5, name: "Nuevo" }] } = {}) {
   const advisors = new AdvisorStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "panel-")), "a.json"), { defaults: { weekday: [{ id: 1, name: "Ana" }] } });
   const config = { ai: { timezone: "America/Mexico_City" }, handoff: { enabled: true }, inspector: { adminToken }, chatwoot: { agentId: 12, accountId: 1, baseUrl: "https://chat" } };
   const users = new UserStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "users-")), "u.json"), { masterKey: adminToken });
   const audit = { async list() { return { items: [] }; }, async detail() { return {}; }, reviews: { set: (_id, data) => data } }, stats = { async get() { return {}; }, async performance() { return {}; }, setSettings: x => x };
-  const app = express(); app.use("/panel", createPanelRouter({ config, advisors, audit, stats, users, chatwoot: { listAgents } }));
+  const app = express(); app.use("/panel", createPanelRouter({ config, advisors, audit, stats, users, presence: new AdvisorPresence({ chatwoot: { listAgents } }) }));
   const server = app.listen(0); t.after(() => server.close()); await new Promise(r => server.once("listening", r));
   const raw = (url, options = {}, cookie = "") => fetch(`http://127.0.0.1:${server.address().port}/panel${url}`, { ...options, headers: { "content-type": "application/json", "x-mia-panel": "1", cookie, ...options.headers } });
   const enter = async (usuario, clave) => { const response = await raw("/api/login", { method: "POST", body: JSON.stringify({ usuario, clave }) }); return { status: response.status, set: response.headers.get("set-cookie") || "", cookie: (response.headers.get("set-cookie") || "").split(";")[0], body: await response.json() }; };

@@ -19,7 +19,8 @@ import { analyzeJudgment } from "../orchestrator/conversational-judgment.js";
 import { analyzePatience } from "../semantic/conversational-patience.js";
 
 const NSS_WAIT_MS = 10 * 60 * 1000;          // sin respuesta al NSS: se asigna con lo que hay
-const RETRY_MS = 5 * 60 * 1000;              // reintento cuando no había asesor disponible
+const RETRY_MS = 5 * 60 * 1000;              // reintento cuando Chatwoot falló al asignar
+const NO_ADVISOR = { no_agents_configured: "No hay asesores activos para hoy", no_agents_available: "Ningún asesor está Disponible en Chatwoot" };
 const SWEEP_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const DOC_LABEL = { ine: "INE", curp: "CURP", nss: "NSS", comprobante_pago: "comprobante de pago", constancia_fiscal: "constancia fiscal", otro: "imagen" };
 
@@ -131,12 +132,12 @@ export class ConversationProcessor {
       return result;
     }
 
-    const error = result.reason === "no_agents_configured" ? "No hay asesores activos para hoy" : result.error || "Error desconocido";
+    const error = NO_ADVISOR[result.reason] || result.error || "Error desconocido";
     await this.memories.merge(id, { ultima_pregunta: null, handoff: { status: "pending", completed: false, kind, reason, last_error: error, last_attempt_at: attemptedAt, notified: true } });
     await this.record(id, "handoff_assignment_failed", { kind, reason, error });
     console.warn(`Asignación pendiente ${id}: ${error}`);
     if (!(previous.status === "pending" && previous.notified)) {
-      await this.attempt(id, "nota de pendiente", () => this.chatwoot.sendMessage(id, `⚠️ Este chat está listo para un asesor, pero no se pudo asignar: ${error}. Mía lo intenta de nuevo cada 5 minutos.`, true));
+      await this.attempt(id, "nota de pendiente", () => this.chatwoot.sendMessage(id, `⚠️ Este chat está listo para un asesor, pero no se pudo asignar: ${error}. Mía lo asigna en cuanto se pueda.`, true));
       await this.attempt(id, "aviso al cliente", () => this.say(id, memory, goodbye(kind, memory, null)));
     }
     return result;
@@ -201,14 +202,18 @@ export class ConversationProcessor {
   // Repaso periódico: reintenta asignaciones pendientes y asigna a quien dejó de contestarle a Mía.
   async sweep(now = Date.now()) {
     if (!this.inSchedule()) return;
-    const minutes = this.settings().espera;
+    const minutes = this.settings().espera, someone = await this.handoffRouter.hasAdvisor();
     // Chats con Mía sin respuesta del cliente. Los anteriores a esta versión no tienen `esperando_desde`.
     const idle = memory => Boolean(memory.esperando_desde) && now - Date.parse(memory.esperando_desde) >= minutes * 60 * 1000;
     const due = id => {
       const memory = this.memories.get(id);
       const age = now - Date.parse(memory.actualizado_en || "");
       if (!(age < SWEEP_MAX_AGE_MS)) return null;
-      if (memory.handoff.status === "pending") return now - Date.parse(memory.handoff.last_attempt_at || 0) >= RETRY_MS ? memory : null;
+      if (memory.handoff.status === "pending") {
+        // Faltaba asesor: se asigna en cuanto alguien esté disponible. Otros errores se reintentan cada 5 minutos.
+        if (Object.values(NO_ADVISOR).includes(memory.handoff.last_error)) return someone ? memory : null;
+        return now - Date.parse(memory.handoff.last_attempt_at || 0) >= RETRY_MS ? memory : null;
+      }
       if (memory.handoff.status) return null;
       if (idle(memory)) return memory;
       if (age < NSS_WAIT_MS || !timesAsked(memory, "nss")) return null;

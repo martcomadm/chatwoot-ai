@@ -28,9 +28,11 @@ function toast(text, bad = false) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").className = ""; }, bad ? 6000 : 1800);
 }
 
+const PRESENCE = { online: "Disponible", busy: "Ocupado", offline: "Desconectado" };
+const presence = a => PRESENCE[a.estado] ? `<span class="pres ${a.estado}">${PRESENCE[a.estado]}</span>` : "";
 function advisorRow(a) {
   const days = DAYS.map(([day, letter, name]) => `<label title="${name}"><input type="checkbox" data-day="${day}" aria-label="${esc(a.name)}: ${name}" ${a.days.includes(day) ? "checked" : ""} ${a.active ? "" : "disabled"}><span>${letter}</span></label>`).join("");
-  const info = a.missing ? '<small class="error">Ya no existe en Chatwoot</small>' : `<small>${a.today === 1 ? "1 chat hoy" : a.today + " chats hoy"}</small>`;
+  const info = a.missing ? '<small class="error">Ya no existe en Chatwoot</small>' : `<small>${presence(a)}${a.today === 1 ? "1 chat hoy" : a.today + " chats hoy"}</small>`;
   return `<div class="row${a.active ? "" : " off"}" data-id="${a.id}">
     <label class="switch"><input type="checkbox" data-active aria-label="${esc(a.name)} recibe chats" ${a.active ? "checked" : ""}><i></i></label>
     ${avatar(a.name)}<div class="who"><b>${esc(a.name)}</b>${a.active || a.today || a.missing ? info : ""}</div>
@@ -49,7 +51,8 @@ function renderAdvisors() {
   const [first, ...rest] = data.queue;
   $("queue").innerHTML = first
     ? `<div class="nextup">${avatar(first)}<div><small>El siguiente chat es para</small><b>${esc(first)}</b></div></div>${rest.length ? `<div class="then">Después ${rest.map(name => `<span>${avatar(name)}${esc(name)}</span>`).join("")}</div>` : ""}`
-    : `<div><b>Hoy, ${esc(data.todayName)}, nadie recibe chats.</b><br><small>Prende a un asesor y marca este día.</small></div>`;
+    : data.scheduled ? `<div><b>Ningún asesor está Disponible en Chatwoot.</b><br><small>Los chats esperan y se asignan en cuanto alguien se ponga Disponible.</small></div>`
+      : `<div><b>Hoy, ${esc(data.todayName)}, nadie recibe chats.</b><br><small>Prende a un asesor y marca este día.</small></div>`;
   $("advisorList").innerHTML = known.map(advisorRow).join("") || '<p class="empty">Todavía no hay asesores. Prende a alguien en la lista de abajo.</p>';
   $("others").hidden = !others.length;
   if (!known.length) $("others").open = true;
@@ -309,7 +312,7 @@ async function loadStats() {
     $("setFrom").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${hourText(h)}</option>`).join("");
     $("setTo").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h + 1}">${hourText(h + 1)}</option>`).join("");
     $("setDays").innerHTML = DAYS.map(([day, letter, name]) => `<label title="${name}"><input type="checkbox" value="${day}" aria-label="${name}" ${s.settings.days.includes(day) ? "checked" : ""}><span>${letter}</span></label>`).join("");
-    $("setFrom").value = s.settings.from; $("setTo").value = s.settings.to; $("setTarget").value = s.settings.target; $("setIdle").value = s.settings.espera; $("setRotate").checked = s.settings.rotar;
+    $("setFrom").value = s.settings.from; $("setTo").value = s.settings.to; $("setTarget").value = s.settings.target; $("setIdle").value = s.settings.espera; $("setRotate").checked = s.settings.rotar; $("setAvailable").checked = s.settings.disponibles;
   }
   renderStats(s);
   statsTimer = setTimeout(() => { if (view === "stats" && !$("app").hidden && !document.hidden) loadStats().catch(() => {}); }, s.pendientes ? 3000 : 60000);
@@ -341,7 +344,7 @@ dateFilters("s", reloadStats);
 $("settingsForm").addEventListener("submit", async event => {
   event.preventDefault();
   const days = [...$("setDays").querySelectorAll("input:checked")].map(i => Number(i.value));
-  try { await api("/stats/settings", { method: "PUT", body: JSON.stringify({ from: Number($("setFrom").value), to: Number($("setTo").value), target: Number($("setTarget").value), espera: Number($("setIdle").value), rotar: $("setRotate").checked, days }) }); toast("Guardado"); await loadStats(); }
+  try { await api("/stats/settings", { method: "PUT", body: JSON.stringify({ from: Number($("setFrom").value), to: Number($("setTo").value), target: Number($("setTarget").value), espera: Number($("setIdle").value), rotar: $("setRotate").checked, disponibles: $("setAvailable").checked, days }) }); toast("Guardado"); await loadStats(); }
   catch (error) { toast(error.message, true); }
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && view === "stats" && !$("app").hidden) reloadStats(); });
@@ -505,11 +508,12 @@ function renderHome(a, s, audit) {
   const waiting = s?.esperando || [], stuck = (audit?.items || []).filter(c => c.status === "sin_asesor").length, review = (audit?.items || []).filter(c => c.asignado && !c.revision).length;
   const list = [];
   if (a && !a.enabled) list.push(todo("!", "La asignación automática está apagada", "Mía junta los datos, pero no pasa los chats a nadie. Se prende en EasyPanel (AUTO_HANDOFF).", "", "", true));
-  if (a && !a.queue.length) list.push(todo("!", `Hoy, ${a.todayName}, nadie recibe chats`, "Los clientes se quedan esperando con Mía.", "Elegir asesores", "advisors", true));
+  if (a && !a.queue.length && a.scheduled) list.push(todo("!", "Ningún asesor está Disponible en Chatwoot", "Los chats esperan y se asignan en cuanto alguien se ponga Disponible.", "Ver asesores", "advisors", true));
+  else if (a && !a.queue.length) list.push(todo("!", `Hoy, ${a.todayName}, nadie recibe chats`, "Los clientes se quedan esperando con Mía.", "Elegir asesores", "advisors", true));
   if (waiting.length) list.push(todo(waiting.length, waiting.length === 1 ? "Un cliente espera respuesta" : "Clientes esperan respuesta", "", "", "", true,
     `<ul class="people">${waiting.slice(0, 5).map(w => `<li><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.nombre || "Sin nombre")}</a><small>${esc(w.asesor)}, hace ${esc(span(w.espera))}</small></li>`).join("")}</ul>${waiting.length > 5 ? `<button type="button" class="linkish" data-go="stats">Ver los ${waiting.length}</button>` : ""}`));
   if (stuck) list.push(todo(stuck, stuck === 1 ? "Chat sin asesor" : "Chats sin asesor", "Mía ya tiene los datos y no pudo asignarlos.", "Ver chats", "audit:open", true));
-  const missing = (a?.uncovered || []).filter(day => a.queue.length || day !== a.todayName);
+  const missing = (a?.uncovered || []).filter(day => a.scheduled || day !== a.todayName);
   if (missing.length) list.push(todo(missing.length, missing.length === 1 ? "Un día sin asesores" : "Días sin asesores", `Falta alguien para: ${missing.join(", ")}.`, "Completar", "advisors"));
   if (review) list.push(todo(review, review === 1 ? "Chat por revisar" : "Chats por revisar", "De los últimos 7 días.", "Revisar", "audit:todo"));
   const tip = s?.recomendaciones?.items.find(x => !x.urgente);
@@ -589,6 +593,8 @@ $("userList").addEventListener("click", async event => {
   await loadUsers().catch(() => {});
 });
 
+// La disponibilidad cambia sola: se actualiza sin interrumpir a quien está usando la lista.
+setInterval(() => { if (!$("app").hidden && !document.hidden && view === "advisors" && !document.activeElement?.closest("#advisors")) saving = saving.then(loadAdvisors).catch(() => {}); }, 20000);
 setInterval(() => { if (!$("app").hidden && !document.hidden && view === "audit" && $("from").value && $("to").value >= isoDay(0)) loadAudit().catch(() => {}); }, 30000);
 (async () => {
   let notice = "";

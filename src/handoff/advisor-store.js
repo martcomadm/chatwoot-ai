@@ -114,22 +114,24 @@ export class AdvisorStore {
   }
 
   // Asigna al siguiente asesor. Un cliente que regresa vuelve con el mismo si trabaja ese día.
-  assign({ conversationId, day, assignFn }) {
+  assign({ conversationId, day, assignFn, available = null }) {
     return this.exclusive(async () => {
-      const queue = this.queueFor(day), previousId = this.state.assignments[String(conversationId)]?.agent_id;
-      if (!queue.length) return { status: "skipped", reason: "no_agents_configured" };
+      const today = this.queueFor(day), previousId = this.state.assignments[String(conversationId)]?.agent_id;
+      if (!today.length) return { status: "skipped", reason: "no_agents_configured" };
+      const queue = today.filter(advisor => !available || available.has(advisor.id));
+      if (!queue.length) return { status: "skipped", reason: "no_agents_available" };
       queue.sort((a, b) => Number(b.id === previousId) - Number(a.id === previousId));
       return this.place(conversationId, queue, assignFn, at => ({ first_at: at, turnos: [] }));
     });
   }
 
   // El asesor no contestó: pasa a uno que no lo haya tenido en esta vuelta.
-  reassign({ conversationId, day, assignFn }) {
+  reassign({ conversationId, day, assignFn, available = null }) {
     return this.exclusive(async () => {
       const current = this.state.assignments[String(conversationId)];
       if (!current) return { status: "skipped", reason: "no_assignment" };
       const used = new Set([current.agent_id, ...(current.turnos || []).map(turn => turn.id)]);
-      const queue = this.queueFor(day).filter(advisor => !used.has(advisor.id));
+      const queue = this.queueFor(day).filter(advisor => !used.has(advisor.id) && (!available || available.has(advisor.id)));
       if (!queue.length) return { status: "skipped", reason: "no_more_advisors" };
       return this.place(conversationId, queue, assignFn, at => ({
         first_at: current.first_at || current.at,

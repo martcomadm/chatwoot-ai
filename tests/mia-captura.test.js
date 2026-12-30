@@ -31,7 +31,7 @@ function chat({ advisor = { id: 7, name: "Pamela Montiel" }, documents = [], aud
       ...ai,
     },
     inspectorEvents: { async record() {} },
-    handoffRouter: { async route() {
+    handoffRouter: { async hasAdvisor() { return Boolean(state.advisor); }, async route() {
       if (!state.advisor) return { status: "skipped", reason: "no_agents_configured" };
       state.assigned = state.advisor.id; return { status: "completed", agent: state.advisor, assigned_at: new Date().toISOString() };
     } },
