@@ -1,3 +1,10 @@
+## Core V3.10.0 — Cambio de asesor y chats sin respuesta
+- Si el asesor no contesta un chat nuevo dentro de la meta (Estadísticas), Mía lo pasa al siguiente, quita a los participantes anteriores y deja una nota. Solo cuenta el horario de atención y cada asesor lo recibe una vez.
+- No se mueve si alguien ya contestó, lo cerró o lo reasignó a mano. Los chats asignados antes de esta versión no se tocan.
+- Si el cliente deja de contestarle a Mía por 20 minutos, el chat pasa al asesor en turno.
+- Los mensajes que llegan fuera de horario pasan a un asesor al abrir.
+- Estadísticas y Desempeño muestran los chats que se le quitaron a cada asesor.
+
 ## Core V3.9.0 — Panel más fácil de usar
 - Página de Inicio con lo que hay que atender, menú lateral con iconos y barra inferior en celular.
 - Periodos con botones, asesores con iniciales, textos más sencillos y botón "Siguiente por revisar" en Auditoría.

@@ -175,3 +175,21 @@ test("edad desde la CURP", () => {
 test("solo se analizan imágenes y PDF reales", () => {
   assert.equal(sniffType(Buffer.from("%PDF-1.7 aaaaaaa")), "application/pdf"); assert.equal(sniffType(Buffer.from("<html><body></body>")), null);
 });
+test("si el cliente deja de contestarle a Mía 20 minutos, pasa al asesor en turno", async () => {
+  const c = chat(); await c.send("Hola, quiero servicio médico"); await c.send("Ana López Aguilar");
+  await c.processor.sweep(Date.now() + 19 * 60000); assert.equal(c.state.assigned, null);
+  await c.processor.sweep(Date.now() + 21 * 60000); assert.equal(c.state.assigned, 7);
+  assert.match(c.state.public.at(-1), /no dejarte esperando, Ana.*Pamela Montiel/); assert.match(c.state.private.at(-1), /dejó de contestar por 20 min\. Faltó: edad, ocupación, CURP/);
+  const n = c.state.public.length; await c.processor.sweep(Date.now() + 60 * 60000); assert.equal(c.state.public.length, n);
+});
+test("si el cliente vuelve a escribir, los 20 minutos empiezan de nuevo", async () => {
+  const c = chat(); await c.send("Hola, quiero servicio médico"); await c.processor.memories.merge(1, { esperando_desde: new Date(Date.now() - 19 * 60000).toISOString() });
+  await c.send("Ana López Aguilar"); await c.processor.sweep(Date.now() + 5 * 60000); assert.equal(c.state.assigned, null);
+});
+test("los chats anteriores a esta versión no se mueven de golpe", async () => {
+  const c = chat(); await c.processor.memories.merge(1, { nombre: "Vieja" }); await c.processor.sweep(Date.now() + 60 * 60000); assert.equal(c.state.assigned, null);
+});
+test("lo que llega fuera de horario se asigna al abrir", async () => {
+  const c = chat(); Object.assign(c.processor.config.ai, { startHour: 0, endHour: 0 }); await c.send("Hola"); assert.equal(c.state.public.length, 0);
+  c.processor.config.ai.endHour = 24; await c.processor.sweep(Date.now() + 30 * 60000); assert.equal(c.state.assigned, 7);
+});

@@ -106,6 +106,8 @@ if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?
           <label>Abre <select id="setFrom"></select></label><label>Cierra <select id="setTo"></select></label>
           <div class="field"><span>Días de atención</span><div class="days" id="setDays"></div></div>
           <label>Minutos para contestar <input id="setTarget" type="number" min="1" max="1440" required></label>
+          <label>Minutos sin respuesta del cliente a Mía <input id="setIdle" type="number" min="5" max="1440" required></label>
+          <label class="check"><input id="setRotate" type="checkbox"> Si el asesor no contesta a tiempo, pasar el chat al siguiente</label>
           <button type="submit" class="primary">Guardar</button>
         </form>
       </details>

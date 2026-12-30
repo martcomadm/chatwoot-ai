@@ -73,7 +73,7 @@ export function buildStats(chats, { settings, onlyHours = false, timezone, now =
   const mia = [], toAssign = [], first = [], later = [], heat = Array.from({ length: 7 }, () => Array(24).fill(0));
   const advisors = new Map(), senders = new Map(), byDay = new Map(), byHour = Array.from({ length: 24 }, () => []), waiting = [];
   const buckets = BUCKETS.map(([label]) => ({ label, n: 0 }));
-  const count = { asignados: 0, contestados: 0, sin_contestar: 0, cumplen: 0, medibles: 0, cerrados: 0, mensajes_cliente: 0, fuera_horario: 0, completos: 0, con_mia: 0, entrada_asignacion: 0 };
+  const count = { asignados: 0, contestados: 0, sin_contestar: 0, cumplen: 0, medibles: 0, cerrados: 0, mensajes_cliente: 0, fuera_horario: 0, completos: 0, con_mia: 0, cambios: 0 };
   const reasons = {}, needs = {};
   const inHours = time => { const local = clock(time); return settings.days.includes(local.day) && local.hour >= settings.from && local.hour < settings.to; };
 
@@ -116,14 +116,21 @@ export function buildStats(chats, { settings, onlyHours = false, timezone, now =
     const local = clock(chat.asignado);
     if (!byDay.has(local.date)) byDay.set(local.date, { fecha: local.date, asignados: 0, medibles: 0, cumplen: 0 });
     const day = byDay.get(local.date);
-    if (!advisors.has(chat.asignado_id)) advisors.set(chat.asignado_id, { id: chat.asignado_id, nombre: chat.asignado_a, asignados: 0, sin_contestar: 0, medibles: 0, cumplen: 0, cerrados: 0, tiempos: [] });
-    const advisor = advisors.get(chat.asignado_id);
+    const advisorOf = (id, nombre) => {
+      if (!advisors.has(id)) advisors.set(id, { id, nombre, asignados: 0, perdidos: 0, sin_contestar: 0, medibles: 0, cumplen: 0, cerrados: 0, tiempos: [] });
+      return advisors.get(id);
+    };
+    // El cliente espera desde la primera asignación; cada asesor responde solo por el tiempo que lo tuvo.
+    for (const turn of chat.turnos || []) { const item = advisorOf(turn.id, turn.nombre); item.asignados += 1; item.perdidos += 1; item.medibles += 1; count.cambios += 1; }
+    const advisor = advisorOf(chat.asignado_id, chat.asignado_a), own = span(chat.turno_desde || chat.asignado, reply ? reply[0] : now);
     day.asignados += 1; advisor.asignados += 1;
     if (chat.status === "cerrado") advisor.cerrados += 1;
-    if (measurable) { count.medibles += 1; day.medibles += 1; advisor.medibles += 1; }
-    if (ok) { count.cumplen += 1; day.cumplen += 1; advisor.cumplen += 1; }
+    if (measurable) { count.medibles += 1; day.medibles += 1; }
+    if (ok) { count.cumplen += 1; day.cumplen += 1; }
+    if (reply || own > target) advisor.medibles += 1;
+    if (reply && own <= target) advisor.cumplen += 1;
     if (reply) {
-      count.contestados += 1; first.push(time); advisor.tiempos.push(time); byHour[local.hour].push(time);
+      count.contestados += 1; first.push(time); advisor.tiempos.push(own); byHour[local.hour].push(time);
       buckets[BUCKETS.findIndex(([, max]) => time <= max)].n += 1;
     } else { count.sin_contestar += 1; advisor.sin_contestar += 1; }
   }

@@ -16,7 +16,7 @@ import { UserStore } from "./panel/user-store.js";
 import { StatsService } from "./stats/stats-service.js";
 import { AuditService } from "./audit/audit-service.js";
 import { ReviewStore } from "./audit/review-store.js";
-import { AdvisorStore, HandoffRouter } from "./handoff/index.js";
+import { AdvisorStore, AdvisorWatch, HandoffRouter } from "./handoff/index.js";
 
 try {
   const config = loadConfig();
@@ -38,14 +38,17 @@ try {
   const users = new UserStore(config.storage.usersFile, { masterKey: config.inspector.adminToken });
   const handoffRouter = new HandoffRouter({ config, store: advisors, chatwoot });
   const ai = new AiServices(openai, { ...config.openai, ...config.ai });
-  const processor = new ConversationProcessor({ config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter });
+  const processor = new ConversationProcessor({ config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter, settings: () => stats.settings });
+  const watch = new AdvisorWatch({ config, store: advisors, router: handoffRouter, chatwoot, memories, processor, audit, settings: () => stats.settings });
   const buffer = new MessageBuffer(config.ai.bufferMs, (id, snapshot) => processor.process(id, snapshot));
 
   let sweeping = false;
   setInterval(async () => {
     if (sweeping) return;
     sweeping = true;
-    try { await processor.sweep(); } catch (error) { console.error("Repaso periódico:", error.message); } finally { sweeping = false; }
+    try { await watch.run(); } catch (error) { console.error("Cambio de asesor:", error.message); }
+    try { await processor.sweep(); } catch (error) { console.error("Repaso periódico:", error.message); }
+    sweeping = false;
   }, 60 * 1000);
 
   const app = express();

@@ -13,10 +13,14 @@ export class HandoffRouter {
     this.chatwoot = chatwoot;
   }
 
-  async route({ conversationId, date = new Date() }) {
+  route(options) { return this.run("assign", options); }
+  // Siguiente asesor cuando el actual no contestó.
+  next(options) { return this.run("reassign", options); }
+
+  async run(method, { conversationId, date = new Date() }) {
     if (!this.config.handoff.enabled) return { status: "skipped", reason: "auto_handoff_disabled" };
     const day = dayOfWeek(date, this.config.ai.timezone);
-    const result = await this.store.assign({
+    const result = await this.store[method]({
       conversationId, day,
       assignFn: async advisor => {
         const response = await this.chatwoot.assignConversation(conversationId, advisor.id);

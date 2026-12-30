@@ -169,7 +169,8 @@ function messageHtml(m) {
 }
 function renderCase(c) {
   const data = c.datos ? Object.entries(c.datos).map(([k, v]) => `<li class="${v || k === "NSS" ? "" : "none"}"><small>${esc(k)}</small><b>${esc(v ?? (k === "NSS" ? "No lo dio" : "Falta"))}</b></li>`).join("") : "";
-  const story = [c.asignado && `Mía lo asignó a ${c.asignado_a} el ${when(c.asignado).replace(/\.$/, "")}.`, c.motivo].filter(Boolean).join(" ");
+  const first = c.turnos?.[0]?.nombre || c.asignado_a, lost = (c.turnos || []).map(t => t.nombre);
+  const story = [c.asignado && `Mía lo asignó a ${first} el ${when(c.asignado).replace(/\.$/, "")}.`, c.motivo, lost.length && `${lost.join(", ")} no ${lost.length === 1 ? "contestó" : "contestaron"} a tiempo y pasó a ${c.asignado_a}.`].filter(Boolean).join(" ");
   $("caseInfo").innerHTML = `<h2>${esc(c.nombre || "Sin nombre")}</h2><p class="tags">${tag(c)}<a href="${esc(c.url)}" target="_blank" rel="noopener">Abrir en Chatwoot</a></p>
     ${c.avisos.map(text => `<p class="flag">${esc(text)}</p>`).join("")}${story ? `<p>${esc(story)}</p>` : ""}${data ? `<ul class="got">${data}</ul>` : ""}`;
   const box = $("messages"), bottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
@@ -228,7 +229,7 @@ const reload = () => loadAudit().catch(e => toast(e.message, true));
 dateFilters("", reload, ["period", "from", "to", "by"]);
 
 /* ---------- Estadísticas ---------- */
-const KINDS = { datos: "Datos completos", pide_asesor: "Pidió un asesor", pago: "Reportó un pago", molestia: "Estaba molesto", especial: "Trámite especial", proveedor: "Proveedor", otro: "Otro" };
+const KINDS = { datos: "Datos completos", sin_respuesta: "Dejó de contestarle a Mía", pide_asesor: "Pidió un asesor", pago: "Reportó un pago", molestia: "Estaba molesto", especial: "Trámite especial", proveedor: "Proveedor", otro: "Otro" };
 const DAY_LONG = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const hourText = h => h === 0 || h === 24 ? "12 a.m." : h === 12 ? "12 p.m." : h < 12 ? `${h} a.m.` : `${h - 12} p.m.`;
 function span(ms) {
@@ -260,10 +261,10 @@ function columns(items) {
 const readingNotes = s => [s.pendientes && `Leyendo ${chatsText(s.pendientes)} de Chatwoot. Los números se completan solos.`, s.sin_leer && `No se pudieron leer ${chatsText(s.sin_leer)}. Se intenta de nuevo en un minuto.`, s.truncated && "El periodo tiene demasiados chats o es muy antiguo; pueden faltar algunos."].filter(Boolean).map(t => `<p class="notice">${esc(t)}</p>`).join("");
 function renderStats(s) {
   const c = s.settings, minutes = `${c.target} min`;
-  $("sSettings").querySelector("summary").textContent = `Atención de ${hourText(c.from)} a ${hourText(c.to)}, contestar en ${minutes} o menos. Cambiar`;
+  $("sSettings").querySelector("summary").textContent = `Atención de ${hourText(c.from)} a ${hourText(c.to)}, contestar en ${minutes} o menos${c.rotar ? "; si no, pasa al siguiente asesor" : ""}. Cambiar`;
   $("sNotice").innerHTML = readingNotes(s);
   if (!s.asignados && !s.con_mia) { $("sBody").innerHTML = `<p class="empty">${s.pendientes ? "Calculando…" : "Mía no ha asignado chats en este periodo."}</p>`; return; }
-  const advisorRows = s.asesores.map(a => `<tr><th scope="row">${esc(a.nombre)}</th><td>${a.asignados}</td><td class="${a.sin_contestar ? "warn" : ""}">${a.sin_contestar}</td><td>${esc(span(a.primera.mediana))}</td><td>${esc(span(a.primera.p90))}</td><td>${esc(share(a.cumplen, a.medibles))}</td><td>${esc(span(a.siguientes.mediana))}</td><td>${a.cerrados}</td></tr>`).join("");
+  const advisorRows = s.asesores.map(a => `<tr><th scope="row">${esc(a.nombre)}</th><td>${a.asignados}</td><td class="${a.sin_contestar ? "warn" : ""}">${a.sin_contestar}</td><td class="${a.perdidos ? "warn" : ""}">${a.perdidos}</td><td>${esc(span(a.primera.mediana))}</td><td>${esc(span(a.primera.p90))}</td><td>${esc(share(a.cumplen, a.medibles))}</td><td>${esc(span(a.siguientes.mediana))}</td><td>${a.cerrados}</td></tr>`).join("");
   const dayLabel = f => new Date(f + "T12:00:00Z").toLocaleDateString("es-MX", { day: "numeric", month: "short", timeZone: "UTC" });
   const hours = s.horas.filter(h => h.n);
   const extra = (label, value, note) => `<div><dt><span>${esc(label)}</span><small>${esc(note)}</small></dt><dd>${esc(value)}</dd></div>`;
@@ -282,7 +283,7 @@ function renderStats(s) {
       ${extra("Respuestas siguientes del asesor", span(s.siguientes.mediana), `${s.siguientes.n} respuestas medidas`)}
       ${extra("Mensajes fuera de horario", share(s.fuera_horario, s.mensajes_cliente), `${s.fuera_horario} de ${s.mensajes_cliente} mensajes`)}
     </dl>`, true)}
-    ${box("Por asesor", "Los tiempos son los usuales: la mitad de los chats tardó menos y la otra mitad, más.", advisorRows ? `<div class="scroll"><table><thead><tr><th>Asesor</th><th>Asignados</th><th>Sin contestar</th><th>Primera respuesta</th><th>9 de cada 10</th><th>A tiempo</th><th>Siguientes</th><th>Cerrados</th></tr></thead><tbody>${advisorRows}</tbody></table></div>` : '<p class="empty">Sin chats asignados.</p>', true)}
+    ${box("Por asesor", "Los tiempos son los usuales: la mitad de los chats tardó menos y la otra mitad, más.", advisorRows ? `<div class="scroll"><table><thead><tr><th>Asesor</th><th>Asignados</th><th>Sin contestar</th><th>Se le quitaron</th><th>Primera respuesta</th><th>9 de cada 10</th><th>A tiempo</th><th>Siguientes</th><th>Cerrados</th></tr></thead><tbody>${advisorRows}</tbody></table></div>` : '<p class="empty">Sin chats asignados.</p>', true)}
     ${s.esperando.length ? box("Clientes esperando respuesta ahora", "", `<div class="scroll"><table><thead><tr><th>Cliente</th><th>Lo atiende</th><th>Espera</th></tr></thead><tbody>${s.esperando.slice(0, 15).map(w => `<tr><th scope="row"><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.nombre || "Sin nombre")}</a></th><td>${esc(w.asesor)}</td><td>${esc(span(w.espera))}</td></tr>`).join("")}</tbody></table></div>${s.esperando.length > 15 ? `<p class="hint">Y ${s.esperando.length - 15} más.</p>` : ""}`, true) : ""}
     ${box("Cuánto tarda el asesor en contestar", "Chats según su primera respuesta.", bars(s.distribucion.map(d => ({ ...d, tip: `${chatsText(d.n)} (${share(d.n, s.asignados)})` }))))}
     ${box("A qué hora se contesta más lento", "Tiempo usual en cada hora.", hours.length ? bars(hours.map(h => ({ label: hourText(h.hora), n: h.mediana, tip: `${span(h.mediana)} en ${chatsText(h.n)}`, chats: h.n })), i => span(i.n)) : '<p class="empty">Sin respuestas todavía.</p>')}
@@ -308,7 +309,7 @@ async function loadStats() {
     $("setFrom").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${hourText(h)}</option>`).join("");
     $("setTo").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h + 1}">${hourText(h + 1)}</option>`).join("");
     $("setDays").innerHTML = DAYS.map(([day, letter, name]) => `<label title="${name}"><input type="checkbox" value="${day}" aria-label="${name}" ${s.settings.days.includes(day) ? "checked" : ""}><span>${letter}</span></label>`).join("");
-    $("setFrom").value = s.settings.from; $("setTo").value = s.settings.to; $("setTarget").value = s.settings.target;
+    $("setFrom").value = s.settings.from; $("setTo").value = s.settings.to; $("setTarget").value = s.settings.target; $("setIdle").value = s.settings.espera; $("setRotate").checked = s.settings.rotar;
   }
   renderStats(s);
   statsTimer = setTimeout(() => { if (view === "stats" && !$("app").hidden && !document.hidden) loadStats().catch(() => {}); }, s.pendientes ? 3000 : 60000);
@@ -340,7 +341,7 @@ dateFilters("s", reloadStats);
 $("settingsForm").addEventListener("submit", async event => {
   event.preventDefault();
   const days = [...$("setDays").querySelectorAll("input:checked")].map(i => Number(i.value));
-  try { await api("/stats/settings", { method: "PUT", body: JSON.stringify({ from: Number($("setFrom").value), to: Number($("setTo").value), target: Number($("setTarget").value), days }) }); toast("Guardado"); await loadStats(); }
+  try { await api("/stats/settings", { method: "PUT", body: JSON.stringify({ from: Number($("setFrom").value), to: Number($("setTo").value), target: Number($("setTarget").value), espera: Number($("setIdle").value), rotar: $("setRotate").checked, days }) }); toast("Guardado"); await loadStats(); }
   catch (error) { toast(error.message, true); }
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && view === "stats" && !$("app").hidden) reloadStats(); });

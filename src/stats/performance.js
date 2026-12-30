@@ -38,11 +38,15 @@ export function buildPerformance(chats, { settings, onlyHours = true, timezone, 
 
   for (const chat of chats) {
     if (!chat.asignado) continue;
-    const id = chat.asignado_id;
-    if (!people.has(id)) people.set(id, { id, nombre: chat.asignado_a, asignados: 0, reasignados: 0, contestados: 0, cumplen: 0, medibles: 0, cerrados: 0, ventas: 0, mensajes: 0, first: [], later: [], waiting: [], unanswered: [], cold: [], good: 0, errors: [], days: new Map() });
-    const person = people.get(id);
+    const personOf = (id, nombre) => {
+      if (!people.has(id)) people.set(id, { id, nombre, asignados: 0, perdidos: [], reasignados: 0, contestados: 0, cumplen: 0, medibles: 0, cerrados: 0, ventas: 0, mensajes: 0, first: [], later: [], waiting: [], unanswered: [], cold: [], good: 0, errors: [], days: new Map() });
+      return people.get(id);
+    };
+    // Chats que se le quitaron por no contestar a tiempo.
+    for (const turn of chat.turnos || []) { const lost = personOf(turn.id, turn.nombre); lost.asignados += 1; lost.medibles += 1; lost.perdidos.push(link(chat, `pasó a ${chat.asignado_a}`)); }
+    const id = chat.asignado_id, start = chat.turno_desde || chat.asignado, person = personOf(id, chat.asignado_a);
     person.asignados += 1;
-    const messages = chat.mensajes.filter(item => item[0] >= chat.asignado);
+    const messages = chat.mensajes.filter(item => item[0] >= start);
     // Sin identificador (por ejemplo, contestó desde el teléfono) se toma como suyo.
     const own = messages.filter(item => item[1] === "a" && (item[2] === id || !item[2]));
     const reassigned = Boolean(chat.asesor_id) && chat.asesor_id !== id;
@@ -59,10 +63,10 @@ export function buildPerformance(chats, { settings, onlyHours = true, timezone, 
     if (chat.revision?.result === "bien") person.good += 1;
     if (chat.revision?.result === "error") person.errors.push(link(chat, chat.revision.note));
 
-    const reply = own[0], time = span(chat.asignado, reply ? reply[0] : now);
+    const reply = own[0], time = span(start, reply ? reply[0] : now);
     if (reply || time > target) person.medibles += 1;
     if (reply) {
-      person.contestados += 1; person.first.push({ time, block: blockOf(clock(chat.asignado).hour) });
+      person.contestados += 1; person.first.push({ time, block: blockOf(clock(start).hour) });
       if (time <= target) person.cumplen += 1;
     } else if (time > target && chat.status !== "cerrado") person.unanswered.push({ ...link(chat, spanText(time)), time });
 
@@ -84,26 +88,27 @@ export function buildPerformance(chats, { settings, onlyHours = true, timezone, 
   const sum = key => list.reduce((total, person) => total + person[key], 0);
   const team = {
     asignados: sum("asignados"), cumple: ratio(sum("cumplen"), sum("medibles")), primera: percentile(all("first").map(item => item.time), 0.5), siguientes: percentile(all("later"), 0.5),
-    ventas: sum("ventas"), conversion: ratio(sum("ventas"), sum("asignados") - sum("reasignados")), esperando: all("waiting").length + all("unanswered").length, sin_seguimiento: all("cold").length,
+    ventas: sum("ventas"), conversion: ratio(sum("ventas"), sum("asignados") - sum("reasignados") - all("perdidos").length), esperando: all("waiting").length + all("unanswered").length, sin_seguimiento: all("cold").length,
   };
 
   const asesores = list.map(person => {
-    const first = person.first.map(item => item.time), handled = person.asignados - person.reasignados;
+    const first = person.first.map(item => item.time), handled = person.asignados - person.reasignados - person.perdidos.length;
     const days = [...person.days.values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
     const byTime = items => [...items].sort((a, b) => b.time - a.time).map(({ time: _time, ...item }) => item);
     const data = {
-      id: person.id, nombre: person.nombre, asignados: person.asignados, reasignados: person.reasignados, contestados: person.contestados, sin_contestar: person.unanswered.length, esperando: person.waiting.length,
+      id: person.id, nombre: person.nombre, asignados: person.asignados, reasignados: person.reasignados, perdidos: person.perdidos.length, contestados: person.contestados, sin_contestar: person.unanswered.length, esperando: person.waiting.length,
       cumplen: person.cumplen, medibles: person.medibles, cumple: ratio(person.cumplen, person.medibles), primera: percentile(first, 0.5), siguientes: percentile(person.later, 0.5),
       cerrados: person.cerrados, ventas: person.ventas, conversion: ratio(person.ventas, handled), sin_seguimiento: person.cold.length, mensajes: person.mensajes,
       dias_activos: days.length, chats_dia: days.length ? Math.round(days.reduce((total, day) => total + day.chats.size, 0) / days.length * 10) / 10 : null,
       inicio: percentile(days.map(day => day.first), 0.5), fin: percentile(days.map(day => day.last), 0.5),
       revisados_bien: person.good, revisados_error: person.errors.length, dias: days.map(day => ({ fecha: day.fecha, chats: day.chats.size, mensajes: day.mensajes })),
-      suficientes: handled >= MIN_CHATS,
+      suficientes: handled + person.perdidos.length >= MIN_CHATS,
     };
     const areas = [], strengths = [];
     // Lo urgente se avisa siempre, aunque haya pocos chats.
     if (person.unanswered.length) areas.push({ urgente: true, titulo: `${n(person.unanswered.length, "cliente asignado sigue", "clientes asignados siguen")} sin primera respuesta`, accion: "Escribirles hoy, empezando por el que más ha esperado.", chats: byTime(person.unanswered) });
     if (person.waiting.length) areas.push({ urgente: true, titulo: `${n(person.waiting.length, "cliente espera", "clientes esperan")} que le contesten`, accion: "Contestar primero estos chats antes de tomar nuevos.", chats: byTime(person.waiting) });
+    if (person.perdidos.length) areas.push({ titulo: `Se le quitaron ${n(person.perdidos.length, "chat", "chats")} por no contestar a tiempo`, accion: "Si no va a estar disponible, conviene apagarlo en Asesores para que no reciba chats.", chats: person.perdidos });
     if (person.errors.length) areas.push({ titulo: `${n(person.errors.length, "chat marcado", "chats marcados")} con error en la auditoría`, accion: "Revisar juntos las notas y acordar cómo responder la próxima vez.", chats: person.errors });
     if (data.suficientes) {
       if (person.medibles >= MIN_CHATS && data.cumple < GOAL) {

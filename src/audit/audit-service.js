@@ -46,7 +46,7 @@ export function auditRow(conversation, { memory = null, events = [], review = nu
     faltan: status === "con_mia" && memory ? missingData(memory) : [],
     motivo: handoff.status === "completed" ? handoff.reason : null,
     ultimo: last ? String(last.content || (last.attachments?.length ? "Archivo" : "")).slice(0, 140) : "",
-    asignado: toMs(assignment?.at), asignado_a: assignment?.agent_name || null, asignado_id: assignment?.agent_id || null, datos_completos: Boolean(memory) && !missingData(memory).length,
+    asignado: toMs(assignment?.first_at || assignment?.at), turno_desde: toMs(assignment?.at), turnos: (assignment?.turnos || []).map(turn => ({ ...turn, desde: toMs(turn.desde), hasta: toMs(turn.hasta) })), asignado_a: assignment?.agent_name || null, asignado_id: assignment?.agent_id || null, datos_completos: Boolean(memory) && !missingData(memory).length,
     creado: toMs(conversation.created_at), actividad: activity, avisos: flags,
     revision: review ? { ...review, nuevos: activity > review.activity_at } : null,
     url: `${config.chatwoot.baseUrl}/app/accounts/${config.chatwoot.accountId}/conversations/${conversation.id}`,
@@ -77,7 +77,7 @@ export class AuditService {
   // `intentos` solo existe en memorias que ya procesó esta versión; las anteriores quedan fuera.
   ownedSince(id) {
     const assignment = this.advisors.assignment(id);
-    if (assignment) return toMs(assignment.at);
+    if (assignment) return toMs(assignment.first_at || assignment.at);
     const memory = this.memories.data?.[String(id)];
     return memory?.intentos ? toMs(memory.actualizado_en) : 0;
   }

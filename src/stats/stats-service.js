@@ -12,7 +12,10 @@ export function cleanSettings(raw = {}) {
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > 24 || from >= to) throw new Error("La hora de inicio debe ser menor que la de cierre");
   if (!days.length) throw new Error("Elige al menos un día de atención");
   if (!Number.isInteger(target) || target < 1 || target > 1440) throw new Error("La meta debe ser de 1 a 1440 minutos");
-  return { from, to, days, target };
+  const espera = raw.espera === undefined ? 20 : Number(raw.espera);
+  if (!Number.isInteger(espera) || espera < 5 || espera > 1440) throw new Error("La espera con Mía debe ser de 5 a 1440 minutos");
+  // rotar: pasar el chat si el asesor no contesta. espera: minutos sin que el cliente le conteste a Mía.
+  return { from, to, days, target, rotar: raw.rotar !== false, espera };
 }
 
 // Guarda solo la hora y el autor de cada mensaje (no el texto) para no volver a pedir a Chatwoot lo que no cambió.
@@ -20,7 +23,7 @@ export class StatsService {
   constructor({ config, chatwoot, memories, audit, filePath }) {
     Object.assign(this, { config, chatwoot, memories, audit, filePath });
     this.chats = {};
-    this.settings = { from: config.ai.startHour, to: config.ai.endHour, days: [0, 1, 2, 3, 4, 5, 6], target: 15 };
+    this.settings = { from: config.ai.startHour, to: config.ai.endHour, days: [0, 1, 2, 3, 4, 5, 6], target: 15, rotar: true, espera: 20 };
     this.errors = new Map(); this.inflight = new Map(); this.queue = []; this.running = 0; this.saveTimer = null;
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     try {

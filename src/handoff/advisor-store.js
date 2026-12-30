@@ -113,34 +113,57 @@ export class AdvisorStore {
     });
   }
 
-  // Asigna al siguiente asesor. Si Chatwoot rechaza a uno, prueba con el que sigue.
+  // Asigna al siguiente asesor. Un cliente que regresa vuelve con el mismo si trabaja ese día.
   assign({ conversationId, day, assignFn }) {
     return this.exclusive(async () => {
-      const key = String(conversationId);
-      const queue = this.queueFor(day);
+      const queue = this.queueFor(day), previousId = this.state.assignments[String(conversationId)]?.agent_id;
       if (!queue.length) return { status: "skipped", reason: "no_agents_configured" };
-      const previousId = this.state.assignments[key]?.agent_id;
       queue.sort((a, b) => Number(b.id === previousId) - Number(a.id === previousId));
-
-      const errors = [];
-      for (const advisor of queue) {
-        try { await assignFn(advisor); }
-        catch (error) { errors.push(`${advisor.name}: ${error.message}`); continue; }
-        const at = new Date().toISOString();
-        const stored = this.state.advisors.find(item => item.id === advisor.id);
-        stored.last_assigned_at = at;
-        delete this.state.assignments[key];
-        this.state.assignments[key] = { agent_id: advisor.id, agent_name: advisor.name, at };
-        const ids = Object.keys(this.state.assignments);
-        if (ids.length > MAX_ASSIGNMENTS) {
-          ids.sort((a, b) => this.state.assignments[a].at.localeCompare(this.state.assignments[b].at));
-          for (const old of ids.slice(0, ids.length - MAX_ASSIGNMENTS)) delete this.state.assignments[old];
-        }
-        // El chat ya quedó asignado en Chatwoot: un fallo de disco no debe repetir la asignación.
-        try { this.write(); } catch (error) { console.error("Asesores: no se pudo guardar la asignación:", error.message); }
-        return { status: "completed", agent: { id: advisor.id, name: advisor.name }, assigned_at: at, skipped: errors };
-      }
-      return { status: "failed", error: errors.join(" | ") };
+      return this.place(conversationId, queue, assignFn, at => ({ first_at: at, turnos: [] }));
     });
   }
+
+  // El asesor no contestó: pasa a uno que no lo haya tenido en esta vuelta.
+  reassign({ conversationId, day, assignFn }) {
+    return this.exclusive(async () => {
+      const current = this.state.assignments[String(conversationId)];
+      if (!current) return { status: "skipped", reason: "no_assignment" };
+      const used = new Set([current.agent_id, ...(current.turnos || []).map(turn => turn.id)]);
+      const queue = this.queueFor(day).filter(advisor => !used.has(advisor.id));
+      if (!queue.length) return { status: "skipped", reason: "no_more_advisors" };
+      return this.place(conversationId, queue, assignFn, at => ({
+        first_at: current.first_at || current.at,
+        turnos: [...(current.turnos || []), { id: current.agent_id, nombre: current.agent_name, desde: current.at, hasta: at }],
+      }));
+    });
+  }
+
+  // Si Chatwoot rechaza a un asesor, prueba con el que sigue.
+  async place(conversationId, queue, assignFn, extra) {
+    const key = String(conversationId), errors = [];
+    for (const advisor of queue) {
+      try { await assignFn(advisor); }
+      catch (error) { errors.push(`${advisor.name}: ${error.message}`); continue; }
+      const at = new Date().toISOString();
+      const stored = this.state.advisors.find(item => item.id === advisor.id);
+      stored.last_assigned_at = at;
+      delete this.state.assignments[key];
+      this.state.assignments[key] = { agent_id: advisor.id, agent_name: advisor.name, at, watch: true, ...extra(at) };
+      const ids = Object.keys(this.state.assignments);
+      if (ids.length > MAX_ASSIGNMENTS) {
+        ids.sort((a, b) => this.state.assignments[a].at.localeCompare(this.state.assignments[b].at));
+        for (const old of ids.slice(0, ids.length - MAX_ASSIGNMENTS)) delete this.state.assignments[old];
+      }
+      // El chat ya quedó asignado en Chatwoot: un fallo de disco no debe repetir la asignación.
+      try { this.write(); } catch (error) { console.error("Asesores: no se pudo guardar la asignación:", error.message); }
+      return { status: "completed", agent: { id: advisor.id, name: advisor.name }, assigned_at: at, skipped: errors };
+    }
+    return { status: "failed", error: errors.join(" | ") };
+  }
+
+  // Chats recién asignados que esperan la primera respuesta del asesor.
+  watched() { return Object.entries(this.state.assignments).filter(([, item]) => item.watch).map(([id, item]) => ({ conversation_id: Number(id), ...item })); }
+  change(id, patch) { return this.exclusive(() => { const item = this.state.assignments[String(id)]; if (item) { Object.assign(item, patch); this.write(); } }); }
+  stopWatching(id) { return this.change(id, { watch: false }); }
+  markNotified(id) { return this.change(id, { avisado: true }); }
 }

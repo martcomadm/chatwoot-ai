@@ -28,6 +28,10 @@ export class ChatwootApi {
     return this.request(`/api/v1/accounts/${this.config.accountId}/conversations/${id}/messages${before ? `?before=${Number(before)}` : ""}`);
   }
   listAgents() { return this.request(`/api/v1/accounts/${this.config.accountId}/agents`); }
+  // Deja solo a estas personas como participantes.
+  setParticipants(id, userIds) {
+    return this.request(`/api/v1/accounts/${this.config.accountId}/conversations/${id}/participants`, { method: "PATCH", body: JSON.stringify({ user_ids: userIds }) });
+  }
   assignConversation(id, assigneeId) {
     return this.request(`/api/v1/accounts/${this.config.accountId}/conversations/${id}/assignments`, {
       method: "POST", body: JSON.stringify({ assignee_id: Number(assigneeId) }),

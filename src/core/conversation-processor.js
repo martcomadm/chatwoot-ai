@@ -6,7 +6,7 @@ import { mergeMemory } from "../ai/services.js";
 import { isAudioAttachment } from "../ai/audio.js";
 import { isDocumentAttachment } from "../ai/documents.js";
 import { fallbackDecision } from "./fallback.js";
-import { MIA_INTRO, MIA_NAME, advisorNote, ageFrom, birthDateFromCurp, looksLikeBrokenCurp, timesAsked } from "./capture.js";
+import { MIA_INTRO, MIA_NAME, advisorNote, ageFrom, birthDateFromCurp, looksLikeBrokenCurp, missingData, timesAsked } from "./capture.js";
 import { asksForAdvisor, isUpset, reportsPayment } from "./immediate-handoff.js";
 import { arrays, hasAttachments, isContact, isIncoming, messagesOf } from "../utils/conversation.js";
 import { stopLabels } from "../chatwoot/labels.js";
@@ -31,6 +31,7 @@ function goodbye(kind, memory, advisor) {
   if (kind === "pide_asesor") return `Claro${name}. Te va a atender ${who} ${when}.`;
   if (kind === "pago") return `Gracias por avisar${name}. Tu pago lo va a revisar ${who} y te contesta ${when}.`;
   if (kind === "molestia") return `Lamento la molestia${name}. Te va a atender ${who} ${when}.`;
+  if (kind === "sin_respuesta") return `Para no dejarte esperando${name}, te va a atender ${who} ${when}.`;
   if (kind === "datos") return `Gracias${name}. Con estos datos ya te puede atender ${who} ${when}.`;
   return `Gracias${name}. Tu caso lo va a revisar ${who} y te contesta ${when}.`;
 }
@@ -65,8 +66,8 @@ function batchFrom(conversation, snapshot, memories, conversationId) {
 }
 
 export class ConversationProcessor {
-  constructor({ config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter }) {
-    Object.assign(this, { config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter });
+  constructor({ config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter, settings = () => ({ espera: 20 }) }) {
+    Object.assign(this, { config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter, settings });
     this.conversationCache = new Map();
     this.locks = new Map();
   }
@@ -102,7 +103,7 @@ export class ConversationProcessor {
   async say(id, memory, text) {
     const reply = memory.presentacion_realizada ? text : withIntro(text);
     await this.chatwoot.sendMessage(id, reply);
-    await this.memories.merge(id, { presentacion_realizada: true, asesor_presentacion: memory.presentacion_realizada ? memory.asesor_presentacion : MIA_NAME, ultima_respuesta_agente: reply });
+    await this.memories.merge(id, { presentacion_realizada: true, asesor_presentacion: memory.presentacion_realizada ? memory.asesor_presentacion : MIA_NAME, ultima_respuesta_agente: reply, esperando_desde: new Date().toISOString() });
     return reply;
   }
 
@@ -197,15 +198,20 @@ export class ConversationProcessor {
     return inbox === this.config.chatwoot.inboxId && agent === this.config.chatwoot.agentId && !["resolved", "closed"].includes(status);
   }
 
-  // Repaso periódico: reintenta asignaciones pendientes y asigna a quien ya dio todo y no contestó lo del NSS.
+  // Repaso periódico: reintenta asignaciones pendientes y asigna a quien dejó de contestarle a Mía.
   async sweep(now = Date.now()) {
     if (!this.inSchedule()) return;
+    const minutes = this.settings().espera;
+    // Chats con Mía sin respuesta del cliente. Los anteriores a esta versión no tienen `esperando_desde`.
+    const idle = memory => Boolean(memory.esperando_desde) && now - Date.parse(memory.esperando_desde) >= minutes * 60 * 1000;
     const due = id => {
       const memory = this.memories.get(id);
       const age = now - Date.parse(memory.actualizado_en || "");
       if (!(age < SWEEP_MAX_AGE_MS)) return null;
       if (memory.handoff.status === "pending") return now - Date.parse(memory.handoff.last_attempt_at || 0) >= RETRY_MS ? memory : null;
-      if (memory.handoff.status || age < NSS_WAIT_MS || !timesAsked(memory, "nss")) return null;
+      if (memory.handoff.status) return null;
+      if (idle(memory)) return memory;
+      if (age < NSS_WAIT_MS || !timesAsked(memory, "nss")) return null;
       return planNext(memory).action === "transferir" ? memory : null;
     };
     for (const id of Object.keys(this.memories.data).map(Number)) {
@@ -221,7 +227,11 @@ export class ConversationProcessor {
             return;
           }
           const pending = memory.handoff.status === "pending";
-          await this.handoff(id, conversation, memory, pending ? memory.handoff.kind : "datos", pending ? memory.handoff.reason : "Datos completos; el cliente no contestó lo del NSS.");
+          const complete = !missingData(memory).length;
+          const [kind, reason] = pending ? [memory.handoff.kind, memory.handoff.reason]
+            : complete ? ["datos", "Datos completos; el cliente ya no contestó."]
+              : ["sin_respuesta", `El cliente dejó de contestar por ${minutes} min. Faltó: ${missingData(memory).join(", ")}.`];
+          await this.handoff(id, conversation, memory, kind, reason);
         });
       } catch (error) { console.warn(`Aviso repaso ${id}: ${error.message}`); }
     }
@@ -233,7 +243,13 @@ export class ConversationProcessor {
 
   async processNow(conversationId, snapshot) {
     await this.record(conversationId, "buffer_flush", { messageIds: snapshot.ids, sources: snapshot.sources });
-    if (!this.inSchedule()) { console.log(`Fuera de horario. Conversación ${conversationId}`); await this.record(conversationId, "ignored_out_of_schedule"); return; }
+    if (!this.inSchedule()) {
+      console.log(`Fuera de horario. Conversación ${conversationId}`);
+      await this.record(conversationId, "ignored_out_of_schedule");
+      // Al abrir el horario, el repaso lo pasa a un asesor para que no se pierda.
+      await this.memories.merge(conversationId, { esperando_desde: new Date().toISOString() });
+      return;
+    }
 
     let conversation;
     try {
@@ -259,6 +275,8 @@ export class ConversationProcessor {
     const media = await this.readMedia(conversationId, batch);
     const combinedText = batch.map(message => String(message.content || "").trim()).filter(Boolean).join("\n");
 
+    // Se anota desde ahora: si algo falla más adelante, el repaso igual lo pasa a un asesor.
+    await this.memories.merge(conversationId, { esperando_desde: new Date().toISOString() });
     let memory = this.memories.get(conversationId);
     // Un asesor devolvió el chat a Mía: la entrega anterior ya no cuenta.
     if (["completed", "manual", "external"].includes(memory.handoff.status)) {
