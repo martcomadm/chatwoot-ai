@@ -1,3 +1,7 @@
+## Core V3.12.0 — Registro de conexiones
+- Asesores > Conexiones: a qué hora se conectó y desconectó cada quien, tiempo Disponible y Ocupado, línea del día y cada cambio.
+- Se revisa Chatwoot cada minuto y se guarda 120 días en `/app/data/presence-log.json`. Los ratos en que el servicio estuvo apagado quedan sin registro.
+
 ## Core V3.11.0 — Disponibilidad de Chatwoot
 - Solo asigna a asesores que estén Disponibles en Chatwoot (ni Ocupado ni Desconectado). Se puede apagar en Estadísticas.
 - Si nadie está Disponible, el chat espera y se asigna en cuanto alguien lo esté. Si Chatwoot no informa la disponibilidad, asigna como antes.

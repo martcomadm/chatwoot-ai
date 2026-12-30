@@ -16,7 +16,7 @@ import { UserStore } from "./panel/user-store.js";
 import { StatsService } from "./stats/stats-service.js";
 import { AuditService } from "./audit/audit-service.js";
 import { ReviewStore } from "./audit/review-store.js";
-import { AdvisorPresence, AdvisorStore, AdvisorWatch, HandoffRouter } from "./handoff/index.js";
+import { AdvisorPresence, AdvisorStore, AdvisorWatch, HandoffRouter, PresenceLog } from "./handoff/index.js";
 
 try {
   const config = loadConfig();
@@ -37,11 +37,20 @@ try {
   const stats = new StatsService({ config, chatwoot, memories, audit, filePath: config.storage.statsFile });
   const users = new UserStore(config.storage.usersFile, { masterKey: config.inspector.adminToken });
   const presence = new AdvisorPresence({ chatwoot, enabled: () => stats.settings.disponibles });
+  const presenceLog = new PresenceLog(config.storage.presenceFile);
   const handoffRouter = new HandoffRouter({ config, store: advisors, chatwoot, presence });
   const ai = new AiServices(openai, { ...config.openai, ...config.ai });
   const processor = new ConversationProcessor({ config, chatwoot, labels, memories, ai, inspectorEvents, handoffRouter, settings: () => stats.settings });
   const watch = new AdvisorWatch({ config, store: advisors, router: handoffRouter, chatwoot, memories, processor, audit, settings: () => stats.settings });
   const buffer = new MessageBuffer(config.ai.bufferMs, (id, snapshot) => processor.process(id, snapshot));
+
+  // Registro de conexiones: aparte del repaso para que un chat lento no lo retrase.
+  const trackPresence = async () => {
+    try { const users = await presence.directory(); if (users) presenceLog.record(users.filter(user => Number(user.id) !== config.chatwoot.agentId)); }
+    catch (error) { console.error("Registro de conexiones:", error.message); }
+  };
+  trackPresence();
+  setInterval(trackPresence, 60 * 1000);
 
   let sweeping = false;
   setInterval(async () => {
@@ -54,7 +63,7 @@ try {
 
   const app = express();
   app.use(express.json({ limit: "4mb" }));
-  app.use(createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit, stats, users, presence }));
+  app.use(createRouter({ config, memories, buffer, inspectorEvents, advisors, chatwoot, audit, stats, users, presence, presenceLog }));
 
   app.listen(config.port, "0.0.0.0", () => {
     console.log(`MARTCOM AI V${CORE_VERSION} escuchando en puerto ${config.port}`);

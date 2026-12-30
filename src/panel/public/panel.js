@@ -348,7 +348,7 @@ $("settingsForm").addEventListener("submit", async event => {
   catch (error) { toast(error.message, true); }
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && view === "stats" && !$("app").hidden) reloadStats(); });
-for (const id of ["sBody", "tPerson"]) {
+for (const id of ["sBody", "tPerson", "cBody"]) {
 $(id).addEventListener("pointermove", event => {
   const mark = event.target.closest("[data-tip]"), tip = $("tip");
   tip.hidden = !mark;
@@ -429,7 +429,7 @@ async function show(next) {
   document.querySelectorAll("[data-view]").forEach(b => b.dataset.view === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   $("advisors").hidden = view !== "advisors"; $("audit").hidden = view !== "audit"; $("stats").hidden = view !== "stats"; $("home").hidden = view !== "home"; $("team").hidden = view !== "team"; $("users").hidden = view !== "users";
   history.replaceState(null, "", { advisors: "#asesores", audit: "#auditoria", stats: "#estadisticas", team: "#desempeno", users: "#usuarios" }[view] || location.pathname);
-  await { audit: loadAudit, stats: loadStats, team: loadTeam, users: loadUsers, home: loadHome, advisors: loadAdvisors }[view]();
+  await { audit: loadAudit, stats: loadStats, team: loadTeam, users: loadUsers, home: loadHome, advisors: () => sub === "log" ? loadLog() : loadAdvisors() }[view]();
 }
 document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => show(b.dataset.view).catch(e => toast(e.message, true))));
 async function enter(user) {
@@ -542,6 +542,48 @@ $("homeBody").addEventListener("click", event => {
   show(next).then(() => scrollTo(0, 0)).catch(e => toast(e.message, true));
 });
 
+/* ---------- Conexiones ---------- */
+let sub = "turns", logSeq = 0, logData = null;
+const timeText = ms => new Date(ms).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit", timeZone: "America/Mexico_City" });
+function renderLog() {
+  const chosen = $("cMode").value, people = new Map(logData.items.map(x => [String(x.id), x.nombre]));
+  $("cMode").innerHTML = `<option value="">Todos los asesores</option>${[...people].sort((a, b) => a[1].localeCompare(b[1], "es")).map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join("")}`;
+  $("cMode").value = people.has(chosen) ? chosen : "";
+  $("cNote").textContent = logData.inicio ? `Se revisa cada minuto. Hay registro desde el ${when(logData.inicio)}` : "El registro empieza ahora. En un minuto aparecen los primeros datos.";
+  const rows = logData.items.filter(x => !$("cMode").value || String(x.id) === $("cMode").value);
+  const opened = new Set([...$("cBody").querySelectorAll("details[open]")].map(d => d.dataset.key));
+  const days = new Map(logData.dias.map(d => [d.fecha, d]));
+  const card = x => {
+    const day = days.get(x.fecha), length = day.hasta - day.desde, key = `${x.fecha}-${x.id}`;
+    const came = x.entrada === null ? "No se conectó" : `${x.entrada_exacta ? "Se conectó" : "Conectado desde antes de"} ${x.entrada_exacta ? "a las " : "las "}${timeText(x.entrada)}${x.conectado ? " y sigue conectado" : x.cruza ? " y siguió conectado después de medianoche" : x.sin_registro ? `; hay registro hasta las ${timeText(x.salida)}` : `, se desconectó a las ${timeText(x.salida)}`}`;
+    const bits = x.entrada === null ? [] : [`Disponible ${span(x.disponible)}`, x.ocupado && `Ocupado ${span(x.ocupado)}`, x.desconexiones && `${x.desconexiones} ${x.desconexiones === 1 ? "desconexión" : "desconexiones"}`].filter(Boolean);
+    return `<div class="conn">${avatar(x.nombre)}<div class="who"><b>${esc(x.nombre)}</b><small>${esc(came)}</small>
+      <div class="line" role="img" aria-label="${esc([came, ...bits].join(". "))}">${x.tramos.filter(t => t.hasta > t.desde).map(t => `<i class="${t.estado}" data-tip="${PRESENCE[t.estado]}, de ${esc(timeText(t.desde))} a ${esc(timeText(t.hasta))}" style="left:${(t.desde - day.desde) / length * 100}%;width:${(t.hasta - t.desde) / length * 100}%"></i>`).join("")}</div>
+      <div class="hours" aria-hidden="true"><span>12 a.m.</span><span>6 a.m.</span><span>12 p.m.</span><span>6 p.m.</span><span>12 a.m.</span></div>
+      ${bits.length ? `<small>${esc(bits.join(", "))}</small>` : ""}
+      ${x.entrada === null ? "" : `<details class="fold" data-key="${key}" ${opened.has(key) ? "open" : ""}><summary>Ver cada cambio</summary><ul class="changes">${x.tramos.map(t => `<li><time>${esc(timeText(t.desde))}</time><span class="pres ${t.estado}">${PRESENCE[t.estado]}</span>${t.exacto ? "" : "<small>ya estaba así</small>"}</li>`).join("")}</ul></details>`}</div></div>`;
+  };
+  const dates = [...new Set(rows.map(x => x.fecha))];
+  $("cBody").innerHTML = dates.map(fecha => { const title = new Date(fecha + "T12:00:00Z").toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }); return `<h2>${esc(title[0].toUpperCase() + title.slice(1))}</h2><div class="rows">${rows.filter(x => x.fecha === fecha).map(card).join("")}</div>`; }).join("") || '<p class="empty">No hay conexiones registradas en este periodo.</p>';
+}
+async function loadLog() {
+  const seq = ++logSeq;
+  syncDates($("cPeriod").value, $("cFrom"), $("cTo"));
+  const result = await api(`/advisors/connections?${new URLSearchParams({ desde: $("cFrom").value, hasta: $("cTo").value })}`);
+  if (seq !== logSeq) return;
+  logData = result; renderLog();
+}
+dateFilters("c", () => loadLog().catch(e => toast(e.message, true)));
+document.querySelector(".sub").addEventListener("click", event => {
+  const next = event.target.closest("[data-sub]")?.dataset.sub;
+  if (!next) return;
+  sub = next;
+  document.querySelectorAll("[data-sub]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sub === sub)));
+  $("turnsView").hidden = sub !== "turns"; $("logView").hidden = sub !== "log";
+  (sub === "log" ? loadLog() : loadAdvisors()).catch(e => toast(e.message, true));
+});
+setInterval(() => { if (!$("app").hidden && !document.hidden && view === "advisors" && sub === "log" && $("cTo").value >= isoDay(0)) loadLog().catch(() => {}); }, 60000);
+
 /* ---------- Usuarios ---------- */
 const ROLE = { auditor: "Auditor", supervisor: "Supervisor", admin: "Administrador" };
 let people = [];
@@ -594,7 +636,7 @@ $("userList").addEventListener("click", async event => {
 });
 
 // La disponibilidad cambia sola: se actualiza sin interrumpir a quien está usando la lista.
-setInterval(() => { if (!$("app").hidden && !document.hidden && view === "advisors" && !document.activeElement?.closest("#advisors")) saving = saving.then(loadAdvisors).catch(() => {}); }, 20000);
+setInterval(() => { if (!$("app").hidden && !document.hidden && view === "advisors" && sub === "turns" && !document.activeElement?.closest("#advisors")) saving = saving.then(loadAdvisors).catch(() => {}); }, 20000);
 setInterval(() => { if (!$("app").hidden && !document.hidden && view === "audit" && $("from").value && $("to").value >= isoDay(0)) loadAudit().catch(() => {}); }, 30000);
 (async () => {
   let notice = "";

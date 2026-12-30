@@ -72,12 +72,23 @@ if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?
     </section>
     <section id="advisors" hidden>
       ${head("Asesores", "Prende a quien recibe chats y marca los días que trabaja. Se guarda solo.")}
+      <div class="segment sub" role="group" aria-label="Ver"><button type="button" data-sub="turns" aria-pressed="true">Quién recibe chats</button><button type="button" data-sub="log" aria-pressed="false">Conexiones</button></div>
+      <div id="logView" hidden>
+        <div class="filters">
+          ${period("cPeriod", "cFrom", "cTo", "today")}
+          <select id="cMode" aria-label="Asesor"><option value="">Todos los asesores</option></select>
+        </div>
+        <p id="cNote" class="hint"></p>
+        <div id="cBody"></div>
+      </div>
+      <div id="turnsView">
       <div id="notices"></div>
       <div id="queue" class="card queue"></div>
-      <h2>Quién recibe chats</h2>
+      <h2>Turnos</h2>
       <div id="advisorList" class="rows"></div>
       <details id="others" class="fold"><summary></summary><div id="otherList" class="rows"></div></details>
       <details id="removed" class="fold"><summary></summary><div id="removedList" class="rows"></div></details>
+      </div>
     </section>
     <section id="audit" hidden>
       ${head("Auditoría", "Lee los chats que asignó Mía y marca si se atendieron bien.", "updated")}

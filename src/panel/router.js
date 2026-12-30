@@ -29,7 +29,7 @@ export function auditRange({ desde, hasta } = {}, timezone, now = Date.now()) {
   return { from: dayStart(from, timezone), until: dayStart(next, timezone) };
 }
 
-export function createPanelRouter({ config, audit, stats, advisors, presence, users }) {
+export function createPanelRouter({ config, audit, stats, advisors, presence, presenceLog, users }) {
   const router = express.Router();
   const timezone = config.ai.timezone;
   router.use("/assets", express.static(fileURLToPath(new URL("./public/", import.meta.url)), { fallthrough: false, maxAge: "5m" }));
@@ -120,6 +120,27 @@ export function createPanelRouter({ config, audit, stats, advisors, presence, us
       queue: advisors.queueFor(today).filter(advisor => !available || available.has(advisor.id)).map(advisor => byId.get(advisor.id)?.name || advisor.name),
       uncovered: advisors.uncoveredDays().map(day => DAY_NAMES[day]),
     });
+  });
+
+  router.get("/api/advisors/connections", (req, res) => {
+    try {
+      const { from, until } = auditRange(req.query, timezone);
+      if (until - from > 32 * 24 * 60 * 60 * 1000) throw Object.assign(new Error("Elige un periodo de 31 días o menos"), { status: 400 });
+      const days = [];
+      for (let start = from; start < until;) {
+        const middle = start + 12 * 60 * 60 * 1000, fecha = dayKey(middle, timezone), end = dayStart(dayKey(middle + 24 * 60 * 60 * 1000, timezone), timezone);
+        days.push({ fecha, dia: dayOfWeek(new Date(middle), timezone), desde: start, hasta: end });
+        start = end;
+      }
+      const list = advisors.list(), active = new Map(list.filter(item => item.active).map(item => [item.id, item]));
+      res.json({
+        inicio: presenceLog.startedAt(), dias: days,
+        items: presenceLog.report(days, { names: new Map(list.map(item => [item.id, item.name])), hidden: new Set(list.filter(item => item.hidden).map(item => item.id)), expected: (id, day) => Boolean(active.get(id)?.days.includes(day)) }),
+      });
+    } catch (error) {
+      if (!error.status) console.error("Conexiones:", error);
+      res.status(error.status || 500).json({ error: error.status ? error.message : "No se pudo leer el registro." });
+    }
   });
 
   router.put("/api/advisors/:id", express.json(), async (req, res) => {
