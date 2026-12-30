@@ -32,6 +32,7 @@ export class AdvisorWatch {
   async check(id, now) {
     const item = this.store.assignment(id);
     if (!item?.watch || !this.isDue({ ...item, conversation_id: id }, now)) return;
+    if (this.store.list().find(advisor => advisor.id === item.agent_id)?.fijo) return this.stop(id);
     const conversation = await this.chatwoot.getConversation(id);
     const assignee = Number(conversation?.meta?.assignee?.id || conversation?.assignee?.id);
     // Lo cerraron, lo pospusieron o alguien lo movió a mano: se respeta.

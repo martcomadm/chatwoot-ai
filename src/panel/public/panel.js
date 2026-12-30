@@ -30,6 +30,13 @@ function toast(text, bad = false) {
 
 const PRESENCE = { online: "Disponible", busy: "Ocupado", offline: "Desconectado" };
 const presence = a => PRESENCE[a.estado] ? `<span class="pres ${a.estado}">${PRESENCE[a.estado]}</span>` : "";
+function shareRow(a) {
+  const mode = `<select data-share aria-label="Cómo recibe chats ${esc(a.name)}"><option value="turno" ${a.percent ? "" : "selected"}>Recibe por turno</option><option value="porcentaje" ${a.percent ? "selected" : ""}>Recibe un porcentaje</option></select>`;
+  if (!a.percent) return `<div class="share">${mode}</div>`;
+  return `<div class="share on">${mode}<label><input type="number" min="1" max="100" data-percent value="${a.percent}" aria-label="Porcentaje de ${esc(a.name)}">% de los chats nuevos</label>
+    <label class="check"><input type="checkbox" data-directo aria-label="${esc(a.name)}: sin que Mía escriba" ${a.directo ? "checked" : ""}> Asignar en cuanto llega, sin que Mía escriba</label>
+    <label class="check"><input type="checkbox" data-fijo aria-label="${esc(a.name)}: aunque no esté Disponible" ${a.fijo ? "checked" : ""}> Aunque no esté Disponible, y no quitarle sus chats</label></div>`;
+}
 function advisorRow(a) {
   const days = DAYS.map(([day, letter, name]) => `<label title="${name}"><input type="checkbox" data-day="${day}" aria-label="${esc(a.name)}: ${name}" ${a.days.includes(day) ? "checked" : ""} ${a.active ? "" : "disabled"}><span>${letter}</span></label>`).join("");
   const info = a.missing ? '<small class="error">Ya no existe en Chatwoot</small>' : `<small>${presence(a)}${a.today === 1 ? "1 chat hoy" : a.today + " chats hoy"}</small>`;
@@ -37,7 +44,7 @@ function advisorRow(a) {
     <label class="switch"><input type="checkbox" data-active aria-label="${esc(a.name)} recibe chats" ${a.active ? "checked" : ""}><i></i></label>
     ${avatar(a.name)}<div class="who"><b>${esc(a.name)}</b>${a.active || a.today || a.missing ? info : ""}</div>
     <div class="days">${days}</div>
-    <button type="button" class="soft out" data-remove aria-label="Quitar a ${esc(a.name)}">Quitar</button></div>`;
+    <button type="button" class="soft out" data-remove aria-label="Quitar a ${esc(a.name)}">Quitar</button>${a.active ? shareRow(a) : ""}</div>`;
 }
 const removedRow = a => `<div class="row off" data-id="${a.id}"><div class="who"><b>${esc(a.name)}</b></div><button type="button" class="soft" data-restore aria-label="Regresar a ${esc(a.name)}">Regresar</button></div>`;
 function renderAdvisors() {
@@ -47,12 +54,17 @@ function renderAdvisors() {
   if (!data.enabled) notes.push("La asignación automática está apagada en el servidor (AUTO_HANDOFF).");
   if (data.uncovered.length) notes.push(`Nadie recibe chats en: ${data.uncovered.join(", ")}. Esos días los clientes se quedan esperando con Mía.`);
   if (!data.directoryOk) notes.push("No se pudo leer la lista de usuarios de Chatwoot. Solo aparecen los asesores ya guardados.");
+  const shared = data.advisors.filter(a => a.active && a.percent);
   $("notices").innerHTML = notes.map(text => `<p class="notice">${esc(text)}</p>`).join("");
   const [first, ...rest] = data.queue;
   $("queue").innerHTML = first
-    ? `<div class="nextup">${avatar(first)}<div><small>El siguiente chat es para</small><b>${esc(first)}</b></div></div>${rest.length ? `<div class="then">Después ${rest.map(name => `<span>${avatar(name)}${esc(name)}</span>`).join("")}</div>` : ""}`
+    ? `<div class="nextup">${avatar(first)}<div><small>${shared.length ? "Por turno, el siguiente es" : "El siguiente chat es para"}</small><b>${esc(first)}</b></div></div>${rest.length ? `<div class="then">Después ${rest.map(name => `<span>${avatar(name)}${esc(name)}</span>`).join("")}</div>` : ""}`
     : data.scheduled ? `<div><b>Ningún asesor está Disponible en Chatwoot.</b><br><small>Los chats esperan y se asignan en cuanto alguien se ponga Disponible.</small></div>`
       : `<div><b>Hoy, ${esc(data.todayName)}, nadie recibe chats.</b><br><small>Prende a un asesor y marca este día.</small></div>`;
+  if (shared.length) {
+    const left = 100 - shared.reduce((sum, a) => sum + a.percent, 0);
+    $("queue").insertAdjacentHTML("beforeend", `<p class="split">${shared.map(a => `<b>${esc(a.name)}</b> recibe ${a.percent}% de los chats nuevos`).join("; ")}. ${left ? `El otro ${left}% se reparte por turno.` : "No queda nada para repartir por turno."}</p>`);
+  }
   $("advisorList").innerHTML = known.map(advisorRow).join("") || '<p class="empty">Todavía no hay asesores. Prende a alguien en la lista de abajo.</p>';
   $("others").hidden = !others.length;
   if (!known.length) $("others").open = true;
@@ -71,13 +83,23 @@ $("advisors").addEventListener("change", event => {
   if (event.target.matches("[data-active]")) {
     advisor.active = event.target.checked;
     if (advisor.active && !advisor.days.length) advisor.days = [1, 2, 3, 4, 5];
-  } else {
+  } else if (event.target.matches("[data-share]")) {
+    const used = data.advisors.filter(a => a.active && a.id !== advisor.id).reduce((sum, a) => sum + a.percent, 0);
+    if (event.target.value === "porcentaje" && used >= 100) { event.target.value = "turno"; toast("Los porcentajes ya suman 100.", true); return; }
+    Object.assign(advisor, event.target.value === "porcentaje" ? { percent: Math.min(50, 100 - used), directo: true, fijo: true } : { percent: 0, directo: false, fijo: false });
+  } else if (event.target.matches("[data-percent]")) {
+    const value = Number(event.target.value);
+    if (!Number.isInteger(value) || value < 1 || value > 100) { event.target.value = advisor.percent; toast("Escribe un porcentaje de 1 a 100.", true); return; }
+    advisor.percent = value;
+  } else if (event.target.matches("[data-directo]")) advisor.directo = event.target.checked;
+  else if (event.target.matches("[data-fijo]")) advisor.fijo = event.target.checked;
+  else {
     const day = Number(event.target.dataset.day);
     const days = event.target.checked ? [...advisor.days, day] : advisor.days.filter(d => d !== day);
     if (!days.length) { event.target.checked = true; toast("Para que no reciba chats, apágalo con el interruptor.", true); return; }
     advisor.days = days;
   }
-  const body = JSON.stringify({ name: advisor.name, active: advisor.active, days: advisor.days });
+  const body = JSON.stringify({ name: advisor.name, active: advisor.active, days: advisor.days, percent: advisor.percent, directo: advisor.directo, fijo: advisor.fijo });
   const focus = event.target.getAttribute("aria-label");
   saving = saving.then(async () => {
     try { await api(`/advisors/${advisor.id}`, { method: "PUT", body }); toast("Guardado"); }
@@ -232,7 +254,7 @@ const reload = () => loadAudit().catch(e => toast(e.message, true));
 dateFilters("", reload, ["period", "from", "to", "by"]);
 
 /* ---------- Estadísticas ---------- */
-const KINDS = { datos: "Datos completos", sin_respuesta: "Dejó de contestarle a Mía", pide_asesor: "Pidió un asesor", pago: "Reportó un pago", molestia: "Estaba molesto", especial: "Trámite especial", proveedor: "Proveedor", otro: "Otro" };
+const KINDS = { directo: "Asignación directa", datos: "Datos completos", sin_respuesta: "Dejó de contestarle a Mía", pide_asesor: "Pidió un asesor", pago: "Reportó un pago", molestia: "Estaba molesto", especial: "Trámite especial", proveedor: "Proveedor", otro: "Otro" };
 const DAY_LONG = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const hourText = h => h === 0 || h === 24 ? "12 a.m." : h === 12 ? "12 p.m." : h < 12 ? `${h} a.m.` : `${h - 12} p.m.`;
 function span(ms) {

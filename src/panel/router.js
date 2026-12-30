@@ -111,13 +111,14 @@ export function createPanelRouter({ config, audit, stats, advisors, presence, pr
       byId.set(id, { id, active: false, days: [], ...byId.get(id), name, missing: false, estado: user.availability_status || null });
     }
     const items = [...byId.values()]
-      .map(advisor => ({ id: advisor.id, name: advisor.name, active: advisor.active, days: advisor.days, missing: advisor.missing, estado: advisor.estado || null, hidden: Boolean(advisor.hidden), today: counts[advisor.id] || 0 }))
+      .map(advisor => ({ id: advisor.id, name: advisor.name, active: advisor.active, days: advisor.days, missing: advisor.missing, estado: advisor.estado || null, hidden: Boolean(advisor.hidden), percent: advisor.percent || 0, directo: Boolean(advisor.directo), fijo: Boolean(advisor.fijo), today: counts[advisor.id] || 0 }))
       .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "es"));
     res.json({
       today, todayName: DAY_NAMES[today], enabled: config.handoff.enabled, directoryOk: Array.isArray(directory),
       advisors: items,
       scheduled: advisors.queueFor(today).length, onlyAvailable: Boolean(available),
-      queue: advisors.queueFor(today).filter(advisor => !available || available.has(advisor.id)).map(advisor => byId.get(advisor.id)?.name || advisor.name),
+      totalToday: Object.values(counts).reduce((sum, count) => sum + count, 0),
+      queue: (advisors.poolFor(today).length ? advisors.poolFor(today) : advisors.queueFor(today)).filter(advisor => !available || available.has(advisor.id) || advisor.fijo).map(advisor => byId.get(advisor.id)?.name || advisor.name),
       uncovered: advisors.uncoveredDays().map(day => DAY_NAMES[day]),
     });
   });
@@ -144,7 +145,7 @@ export function createPanelRouter({ config, audit, stats, advisors, presence, pr
   });
 
   router.put("/api/advisors/:id", express.json(), async (req, res) => {
-    try { res.json({ ok: true, advisor: await advisors.save({ id: req.params.id, name: req.body?.name, active: req.body?.active === true, days: req.body?.days }) }); }
+    try { res.json({ ok: true, advisor: await advisors.save({ id: req.params.id, name: req.body?.name, active: req.body?.active === true, days: req.body?.days, percent: req.body?.percent, directo: req.body?.directo, fijo: req.body?.fijo }) }); }
     catch (error) { res.status(400).json({ error: error.message }); }
   });
 

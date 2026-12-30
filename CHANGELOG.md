@@ -1,3 +1,7 @@
+## Core V3.13.0 — Porcentaje de chats por asesor
+- Un asesor puede recibir un porcentaje fijo de los chats nuevos; el resto se reparte por turno entre los demás. Quien tiene porcentaje no entra al turno ni recibe chats que se le quitan a otros.
+- Opciones: asignar en cuanto llega, sin que Mía escriba (a cualquier hora), y recibir aunque no esté Disponible sin que se le quiten los chats.
+
 ## Core V3.12.0 — Registro de conexiones
 - Asesores > Conexiones: a qué hora se conectó y desconectó cada quien, tiempo Disponible y Ocupado, línea del día y cada cambio.
 - Se revisa Chatwoot cada minuto y se guarda 120 días en `/app/data/presence-log.json`. Los ratos en que el servicio estuvo apagado quedan sin registro.

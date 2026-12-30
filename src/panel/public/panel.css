@@ -53,8 +53,9 @@ main{padding:30px 36px 60px;max-width:1240px;width:100%;min-width:0}
 
 .queue{display:flex;flex-wrap:wrap;gap:12px 30px;align-items:center}.nextup{display:flex;gap:14px;align-items:center}.nextup .ava{width:54px;height:54px;font-size:19px}.nextup small,.nextup b{display:block}.nextup b{font-size:21px;line-height:1.25}
 .then{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;color:var(--soft)}.then>span{display:inline-flex;align-items:center;gap:7px}.then .ava{width:28px;height:28px;font-size:11px}
-.rows{background:var(--card);border-radius:18px;padding:4px 0}.row{display:flex;align-items:center;gap:14px;padding:13px 20px}.row+.row{border-top:1px solid var(--line)}
+.rows{background:var(--card);border-radius:18px;padding:4px 0}.row{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:13px 20px}.row+.row{border-top:1px solid var(--line)}
 .pres{display:inline-flex;align-items:center;gap:6px;margin-right:12px;font-weight:700}.pres:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--off)}.pres.online{color:var(--main)}.pres.online:before{background:#22a565}.pres.busy:before{background:var(--sun)}
+.share{order:2;flex-basis:100%;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;padding-left:120px}.share select{padding:5px 10px;font-size:15px}.share label{display:inline-flex;align-items:center;gap:8px}.share input[type=number]{width:78px;padding:5px 8px}.split{flex-basis:100%;margin:0}
 .sub{margin-bottom:18px}.conn{display:flex;gap:14px;padding:16px 20px}.conn+.conn{border-top:1px solid var(--line)}
 .line{position:relative;height:16px;margin:10px 0 3px;background:var(--chip);border-radius:5px;overflow:hidden}.line i{position:absolute;top:0;bottom:0;min-width:2px}.line .online{background:#22a565}.line .busy{background:var(--sun)}.line .offline{background:var(--off);opacity:.45}
 .hours{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-bottom:6px}.conn .fold{margin-top:4px}.changes{list-style:none;margin:0;padding:0}.changes li{display:flex;gap:14px;align-items:center;padding:5px 0}.changes time{min-width:84px;font-variant-numeric:tabular-nums}
@@ -110,6 +111,6 @@ nav{position:fixed;z-index:8;left:0;right:0;bottom:0;display:flex;gap:0;backgrou
 main{padding:20px 14px 30px}h1{font-size:26px}.hello{font-size:28px}.lead{font-size:17.5px}.head{display:block}.updated{display:block;margin-top:4px}
 .cards,.more,.advice{grid-template-columns:minmax(0,1fr)}.card{padding:18px 16px}.row{flex-wrap:wrap;padding:13px 16px}.row .days{order:1;flex-basis:100%;justify-content:space-between}.days span{width:41px;height:41px}#userList .who{flex-basis:70%}
 .segment{display:flex;width:100%}.segment button{flex:1;padding:8px 4px}.filters>select{width:100%}.bar{grid-template-columns:108px 1fr 80px}.msg{max-width:90%}.settings>*{flex:1 1 100%}
-.todo{flex-wrap:wrap;padding:16px}.todo .t{flex-basis:60%}.todo>button{flex-basis:100%}.people li{display:block}.people small{display:block;text-align:left}#toast{bottom:92px}}
+.share{padding-left:0}.todo{flex-wrap:wrap;padding:16px}.todo .t{flex-basis:60%}.todo>button{flex-basis:100%}.people li{display:block}.people small{display:block;text-align:left}#toast{bottom:92px}}
 @media(max-width:440px){.tiles{gap:10px}.tile{padding:14px}.tile b{font-size:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

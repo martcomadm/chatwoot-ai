@@ -30,7 +30,7 @@ export function advisorsFromGroups(groups = {}) {
 export class AdvisorStore {
   constructor(filePath, { legacyFile = null, defaults = {} } = {}) {
     this.filePath = filePath;
-    this.state = { version: 1, advisors: [], assignments: {} };
+    this.state = { version: 1, advisors: [], assignments: {}, shares: {} };
     this.queue = Promise.resolve();
     this.load(legacyFile, defaults);
   }
@@ -40,7 +40,7 @@ export class AdvisorStore {
     if (fs.existsSync(this.filePath)) {
       try {
         const saved = JSON.parse(fs.readFileSync(this.filePath, "utf8"));
-        this.state = { version: 1, advisors: saved.advisors || [], assignments: saved.assignments || {} };
+        this.state = { version: 1, advisors: saved.advisors || [], assignments: saved.assignments || {}, shares: saved.shares || {} };
         return;
       } catch (error) {
         // No se pisa un archivo dañado: se guarda aparte para poder revisarlo.
@@ -78,6 +78,27 @@ export class AdvisorStore {
       .sort((a, b) => String(a.last_assigned_at || "").localeCompare(String(b.last_assigned_at || "")));
   }
 
+  // Por turno: quienes no tienen porcentaje. Los de porcentaje solo reciben su parte.
+  poolFor(day) { return this.queueFor(day).filter(advisor => !advisor.percent); }
+
+  // Decide de quién es un chat que acaba de llegar. Cada parte acumula su porcentaje y gana la que va más atrasada,
+  // así el reparto queda parejo desde los primeros chats. Devuelve el asesor con porcentaje o null (por turno).
+  decide({ day, available = null }) {
+    return this.exclusive(() => {
+      const fixed = this.queueFor(day).filter(advisor => advisor.percent && (advisor.fijo || !available || available.has(advisor.id)));
+      if (!fixed.length) return null;
+      const total = fixed.reduce((sum, advisor) => sum + advisor.percent, 0), pool = this.poolFor(day).length > 0;
+      const parts = fixed.map(advisor => ({ key: String(advisor.id), advisor, weight: pool ? advisor.percent / 100 : advisor.percent / total }));
+      if (pool && total < 100) parts.push({ key: "turno", advisor: null, weight: 1 - total / 100 });
+      const shares = this.state.shares;
+      for (const part of parts) shares[part.key] = (shares[part.key] || 0) + part.weight;
+      const winner = parts.reduce((best, part) => shares[part.key] > shares[best.key] + 1e-9 ? part : best);
+      shares[winner.key] -= 1;
+      this.write();
+      return winner.advisor;
+    });
+  }
+
   uncoveredDays() { return [1, 2, 3, 4, 5, 6, 0].filter(day => !this.queueFor(day).length); }
 
   assignment(id) { return this.state.assignments[String(id)] || null; }
@@ -93,13 +114,16 @@ export class AdvisorStore {
       if (!Number.isInteger(agentId) || agentId <= 0) throw new Error("Asesor inválido");
       let advisor = this.state.advisors.find(item => item.id === agentId);
       if (!advisor) this.state.advisors.push(advisor = { id: agentId, name: String(name || `Agente ${agentId}`).trim().slice(0, 80) });
-      Object.assign(advisor, { active: false, days: [], hidden: true });
+      Object.assign(advisor, { active: false, days: [], hidden: true, percent: 0 });
+      this.state.shares = {};
       this.write();
     });
   }
 
   // Guardar a alguien también lo regresa al panel si estaba quitado.
-  save({ id, name, active, days }) {
+  // percent: parte fija de los chats que llegan (0 = por turno). directo: se le asigna sin que Mía escriba.
+  // fijo: recibe aunque no esté Disponible y no se le quita el chat.
+  save({ id, name, active, days, percent, directo, fijo }) {
     return this.exclusive(() => {
       const agentId = Number(id);
       if (!Number.isInteger(agentId) || agentId <= 0) throw new Error("Asesor inválido");
@@ -107,6 +131,13 @@ export class AdvisorStore {
       if (active && !nextDays.length) throw new Error("Elige al menos un día para que reciba chats");
       const current = this.state.advisors.find(advisor => advisor.id === agentId);
       const next = { ...(current || {}), id: agentId, name: String(name || current?.name || `Agente ${agentId}`).trim().slice(0, 80), active: Boolean(active), days: nextDays, hidden: false };
+      next.percent = percent === undefined ? current?.percent || 0 : Number(percent);
+      next.directo = directo === undefined ? Boolean(current?.directo) : directo === true;
+      next.fijo = fijo === undefined ? Boolean(current?.fijo) : fijo === true;
+      if (!Number.isInteger(next.percent) || next.percent < 0 || next.percent > 100) throw new Error("El porcentaje debe ser un número de 1 a 100");
+      const others = this.state.advisors.filter(advisor => advisor.id !== agentId && advisor.active).reduce((sum, advisor) => sum + (advisor.percent || 0), 0);
+      if (next.active && next.percent && others + next.percent > 100) throw new Error(`Los porcentajes suman más de 100. Quedan ${100 - others}% libres`);
+      if ((current?.percent || 0) !== next.percent || Boolean(current?.active) !== next.active) this.state.shares = {};
       if (current) Object.assign(current, next); else this.state.advisors.push(next);
       this.write();
       return structuredClone(next);
@@ -114,13 +145,16 @@ export class AdvisorStore {
   }
 
   // Asigna al siguiente asesor. Un cliente que regresa vuelve con el mismo si trabaja ese día.
-  assign({ conversationId, day, assignFn, available = null }) {
+  // `reserved`: asesor con porcentaje al que le tocó el chat; con `only` no se intenta con nadie más.
+  assign({ conversationId, day, assignFn, available = null, reserved = 0, only = false }) {
     return this.exclusive(async () => {
       const today = this.queueFor(day), previousId = this.state.assignments[String(conversationId)]?.agent_id;
       if (!today.length) return { status: "skipped", reason: "no_agents_configured" };
-      const queue = today.filter(advisor => !available || available.has(advisor.id));
+      const free = advisor => !available || available.has(advisor.id) || advisor.fijo;
+      const first = today.filter(advisor => (advisor.id === previousId || (!previousId && advisor.id === reserved)) && free(advisor));
+      const pool = this.poolFor(day), rest = (pool.length ? pool : today).filter(advisor => free(advisor) && !first.some(item => item.id === advisor.id));
+      const queue = only ? first : [...first, ...rest];
       if (!queue.length) return { status: "skipped", reason: "no_agents_available" };
-      queue.sort((a, b) => Number(b.id === previousId) - Number(a.id === previousId));
       return this.place(conversationId, queue, assignFn, at => ({ first_at: at, turnos: [] }));
     });
   }
@@ -131,7 +165,7 @@ export class AdvisorStore {
       const current = this.state.assignments[String(conversationId)];
       if (!current) return { status: "skipped", reason: "no_assignment" };
       const used = new Set([current.agent_id, ...(current.turnos || []).map(turn => turn.id)]);
-      const queue = this.queueFor(day).filter(advisor => !used.has(advisor.id) && (!available || available.has(advisor.id)));
+      const queue = this.poolFor(day).filter(advisor => !used.has(advisor.id) && (!available || available.has(advisor.id)));
       if (!queue.length) return { status: "skipped", reason: "no_more_advisors" };
       return this.place(conversationId, queue, assignFn, at => ({
         first_at: current.first_at || current.at,
@@ -146,11 +180,13 @@ export class AdvisorStore {
     for (const advisor of queue) {
       try { await assignFn(advisor); }
       catch (error) { errors.push(`${advisor.name}: ${error.message}`); continue; }
-      const at = new Date().toISOString();
+      // Nunca dos iguales: con chats en el mismo instante el turno dejaría de ser parejo.
+      this.lastTime = Math.max(Date.now(), (this.lastTime || 0) + 1);
+      const at = new Date(this.lastTime).toISOString();
       const stored = this.state.advisors.find(item => item.id === advisor.id);
       stored.last_assigned_at = at;
       delete this.state.assignments[key];
-      this.state.assignments[key] = { agent_id: advisor.id, agent_name: advisor.name, at, watch: true, ...extra(at) };
+      this.state.assignments[key] = { agent_id: advisor.id, agent_name: advisor.name, at, watch: !advisor.fijo, ...extra(at) };
       const ids = Object.keys(this.state.assignments);
       if (ids.length > MAX_ASSIGNMENTS) {
         ids.sort((a, b) => this.state.assignments[a].at.localeCompare(this.state.assignments[b].at));

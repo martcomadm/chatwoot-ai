@@ -31,7 +31,10 @@ function chat({ advisor = { id: 7, name: "Pamela Montiel" }, documents = [], aud
       ...ai,
     },
     inspectorEvents: { async record() {} },
-    handoffRouter: { async hasAdvisor() { return Boolean(state.advisor); }, async route() {
+    handoffRouter: { async arrive() { return state.share || null; }, async hasAdvisor() { return Boolean(state.advisor); }, async route(options) {
+      state.route = options;
+      if (options.only && state.directFails) return { status: "failed", error: "x" };
+      if (options.only) { state.assigned = options.reserved; return { status: "completed", agent: state.share, assigned_at: new Date().toISOString() }; }
       if (!state.advisor) return { status: "skipped", reason: "no_agents_configured" };
       state.assigned = state.advisor.id; return { status: "completed", agent: state.advisor, assigned_at: new Date().toISOString() };
     } },
@@ -192,4 +195,19 @@ test("los chats anteriores a esta versión no se mueven de golpe", async () => {
 test("lo que llega fuera de horario se asigna al abrir", async () => {
   const c = chat(); Object.assign(c.processor.config.ai, { startHour: 0, endHour: 0 }); await c.send("Hola"); assert.equal(c.state.public.length, 0);
   c.processor.config.ai.endHour = 24; await c.processor.sweep(Date.now() + 30 * 60000); assert.equal(c.state.assigned, 7);
+});
+test("porcentaje directo: asigna sin que Mía escriba, también fuera de horario", async () => {
+  for (const endHour of [24, 0]) {
+    const c = chat(); c.processor.config.ai.endHour = endHour; c.state.share = { id: 9, name: "Adjutor", percent: 50, directo: true }; await c.send("Hola, quiero servicio médico");
+    assert.equal(c.state.assigned, 9); assert.deepEqual([c.state.public, c.state.private], [[], []]); assert.equal(c.memory().handoff.kind, "directo");
+  }
+});
+test("porcentaje sin directo: Mía junta los datos y luego se lo pasa a él", async () => {
+  const c = chat(); c.state.share = { id: 9, name: "Adjutor", percent: 50, directo: false }; await c.send("Hola"); assert.equal(c.state.public.length, 1); await c.send("quiero un asesor"); assert.equal(c.state.route.reserved, 9);
+});
+test("si falla la asignación directa, Mía atiende al cliente", async () => {
+  const c = chat(); c.state.share = { id: 9, name: "Adjutor", percent: 50, directo: true }; c.state.directFails = true; await c.send("Hola"); assert.equal(c.state.public.length, 1); assert.equal(c.memory().reparto, 0);
+});
+test("un chat que ya estaba con Mía no entra al reparto", async () => {
+  const c = chat(); await c.send("Hola"); c.state.share = { id: 9, name: "Adjutor", percent: 50, directo: true }; await c.send("quiero servicio médico"); assert.equal(c.state.assigned, null);
 });

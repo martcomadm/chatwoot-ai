@@ -18,18 +18,25 @@ export class HandoffRouter {
   // ¿Hay alguien a quien asignarle ahora mismo?
   async hasAdvisor(date = new Date()) {
     const available = await this.available();
-    return this.store.queueFor(dayOfWeek(date, this.config.ai.timezone)).some(advisor => !available || available.has(advisor.id));
+    const day = dayOfWeek(date, this.config.ai.timezone), pool = this.store.poolFor(day);
+    return (pool.length ? pool : this.store.queueFor(day)).some(advisor => !available || available.has(advisor.id) || advisor.fijo);
+  }
+
+  // Chat nuevo: asesor con porcentaje al que le toca, o null si va por turno.
+  async arrive({ conversationId, date = new Date() }) {
+    if (!this.config.handoff.enabled || this.store.assignment(conversationId)) return null;
+    return this.store.decide({ day: dayOfWeek(date, this.config.ai.timezone), available: await this.available() });
   }
 
   route(options) { return this.run("assign", options); }
   // Siguiente asesor cuando el actual no contestó.
   next(options) { return this.run("reassign", options); }
 
-  async run(method, { conversationId, date = new Date() }) {
+  async run(method, { conversationId, date = new Date(), ...rest }) {
     if (!this.config.handoff.enabled) return { status: "skipped", reason: "auto_handoff_disabled" };
     const day = dayOfWeek(date, this.config.ai.timezone);
     const result = await this.store[method]({
-      conversationId, day, available: await this.available(),
+      ...rest, conversationId, day, available: await this.available(),
       assignFn: async advisor => {
         const response = await this.chatwoot.assignConversation(conversationId, advisor.id);
         const responseId = Number(response?.id);

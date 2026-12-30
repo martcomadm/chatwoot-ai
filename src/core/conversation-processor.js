@@ -108,12 +108,36 @@ export class ConversationProcessor {
     return reply;
   }
 
+  // Chat nuevo: se decide si va por turno o por porcentaje. Devuelve true si quedó asignado sin que Mía escriba.
+  async arrive(id) {
+    const memory = this.memories.get(id);
+    if (memory.reparto !== undefined || memory.ultima_respuesta_agente || memory.handoff.status) return false;
+    let advisor = null, result = null;
+    try {
+      advisor = await this.handoffRouter.arrive({ conversationId: id });
+      if (advisor?.directo) result = await this.handoffRouter.route({ conversationId: id, reserved: advisor.id, only: true });
+    } catch (error) { result = { status: "failed", error: error.message }; }
+    if (result?.status !== "completed") {
+      // Si no se pudo asignar directo, Mía lo atiende y sigue por turno.
+      await this.memories.merge(id, { reparto: result ? 0 : advisor?.id || 0 });
+      if (result) await this.record(id, "handoff_assignment_failed", { kind: "directo", error: result.error || result.reason });
+      return false;
+    }
+    await this.memories.merge(id, {
+      reparto: advisor.id,
+      handoff: { status: "completed", completed: true, kind: "directo", reason: `Asignación directa: le toca ${advisor.percent}% de los chats.`, agent_id: advisor.id, agent_name: advisor.name, group: result.group || null, assigned_at: result.assigned_at, last_error: null, notified: true },
+    });
+    await this.record(id, "handoff_assignment_completed", { kind: "directo", agent: result.agent });
+    console.log(JSON.stringify({ event: "handoff", version: CORE_VERSION, conversationId: id, kind: "directo", advisor: advisor.id }));
+    return true;
+  }
+
   // Pasa el chat al asesor que sigue. Si no hay nadie disponible, el chat no se pierde: se reintenta solo.
   async handoff(id, conversation, memory, kind, reason) {
     const previous = memory.handoff || {};
     const attemptedAt = new Date().toISOString();
     let result;
-    try { result = await this.handoffRouter.route({ conversationId: id }); }
+    try { result = await this.handoffRouter.route({ conversationId: id, reserved: memory.reparto || 0 }); }
     catch (error) { result = { status: "failed", error: error.message }; }
     const manual = result.reason === "auto_handoff_disabled";
 
@@ -253,6 +277,12 @@ export class ConversationProcessor {
       await this.record(conversationId, "ignored_out_of_schedule");
       // Al abrir el horario, el repaso lo pasa a un asesor para que no se pierda.
       await this.memories.merge(conversationId, { esperando_desde: new Date().toISOString() });
+      // Los asesores con asignación directa reciben su parte a cualquier hora.
+      const incoming = await this.attempt(conversationId, "lectura fuera de horario", () => this.chatwoot.getConversation(conversationId));
+      if (incoming && this.belongsToMia(incoming)) {
+        const { payload: labels = [] } = await this.attempt(conversationId, "etiquetas fuera de horario", () => this.chatwoot.getLabels(conversationId)) || {};
+        if (!labels.some(label => stopLabels.has(label))) await this.arrive(conversationId);
+      }
       return;
     }
 
@@ -273,6 +303,8 @@ export class ConversationProcessor {
 
     const currentLabels = await this.labels.mergeSafe(conversationId, [this.config.ai.assignedLabel], [this.config.ai.unattendedLabel], conversation);
     if (currentLabels.some(label => stopLabels.has(label))) return;
+
+    if (await this.arrive(conversationId)) return;
 
     const batch = batchFrom(conversation, snapshot, this.memories, conversationId);
     if (!batch.length) { await this.record(conversationId, "ignored_no_usable_messages"); return; }
